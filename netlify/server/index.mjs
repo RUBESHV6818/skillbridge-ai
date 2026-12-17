@@ -11,6 +11,7 @@ serverApp.use(app);
 export const config = {
   path: ['/api', '/api/*', '/health/*'],
   region: 'fra',
+  includedFiles: ['../../node_modules/**'],
 };
 
 export default serverApp;
