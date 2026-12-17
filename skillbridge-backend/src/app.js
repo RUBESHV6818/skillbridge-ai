@@ -1,4 +1,3 @@
-require('dotenv').config();
 const dns = require('node:dns');
 
 // Some local DNS resolvers refuse MongoDB Atlas SRV lookups. Allow an optional

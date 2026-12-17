@@ -16,7 +16,7 @@ Before connecting the repository, have these ready:
 
 1. Push the deployment changes to the GitHub `main` branch.
 2. In Netlify, choose **Add new project → Import an existing project**, connect GitHub, and select `skillbridge-ai`.
-3. Keep the repository root as the base directory. Netlify reads `netlify.toml`, builds both package folders, publishes `skillbridge-frontend/dist`, and detects the Netlify Server and scheduled function.
+3. Keep the repository root as the base directory. The root `package.json` and lockfile install the API and frontend dependencies where Netlify Server can package them. Netlify reads `netlify.toml`, builds the frontend, publishes `skillbridge-frontend/dist`, and detects the Express Server and scheduled function.
 4. Select the **Free** plan. Netlify Server is currently in Early Access and consumes usage credits; the Free plan has a monthly hard limit, after which projects pause until the next cycle. Review eligibility and current usage in your Netlify account before relying on it.
 
 The first deployment gives the site its `https://<site-name>.netlify.app` address. Copy that exact origin (without a trailing slash).
