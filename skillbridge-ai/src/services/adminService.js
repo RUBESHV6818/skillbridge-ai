@@ -64,7 +64,7 @@ let mockUsersStore = [
 ];
 
 let mockPlatformSettings = {
-  institutionName: 'Chennai Institute of Technology',
+  institutionName: '',
   placementSeasonYear: '2025–2026',
   aiProvider: 'Configured AI provider',
   aiModel: 'gemini-3.6-flash',
@@ -99,6 +99,14 @@ export const adminService = {
       return mockDelay({ success: true, userId, newRole }, 180);
     }
     return api.patch(`/admin/users/${userId}/role`, { role: newRole });
+  },
+
+  setAccountApproval: async (userId, approvalStatus) => {
+    if (USE_MOCK) {
+      mockUsersStore = mockUsersStore.map((u) => u.id === userId ? { ...u, approvalStatus } : u);
+      return mockDelay({ success: true, userId, approvalStatus }, 180);
+    }
+    return api.patch(`/admin/users/${userId}/approval`, { approvalStatus });
   },
 
   toggleUserStatus: async (userId) => {

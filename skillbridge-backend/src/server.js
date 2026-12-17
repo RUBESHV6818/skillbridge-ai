@@ -1,4 +1,21 @@
 require('dotenv').config();
+const dns = require('node:dns');
+
+// Node's SRV resolver may be blocked by some local DNS servers. Allow an
+// explicit resolver list for MongoDB Atlas without forcing it in production.
+const mongoDnsServers = String(process.env.MONGODB_DNS_SERVERS || '')
+  .split(',')
+  .map((server) => server.trim())
+  .filter(Boolean);
+if (mongoDnsServers.length) {
+  try {
+    dns.setServers(mongoDnsServers);
+    console.log(`[DNS] MongoDB SRV lookups use: ${mongoDnsServers.join(', ')}`);
+  } catch (error) {
+    throw new Error(`Invalid MONGODB_DNS_SERVERS setting: ${error.message}`);
+  }
+}
+
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
@@ -6,11 +23,13 @@ const rateLimit = require('express-rate-limit');
 const mongoose = require('mongoose');
 const { getAIConfig } = require('./services/aiProvider');
 const { getEmailDeliveryStatus } = require('./services/emailService');
+const { getSupabaseStorageConfig } = require('./services/resumeStorage');
 
 const { errorHandler, notFound } = require('./middleware/error');
 const { authenticate } = require('./middleware/authenticate');
 const { verifyEmailTransport } = require('./services/emailService');
 const { startRoadmapReminderScheduler } = require('./services/roadmapReminderScheduler');
+const { ensureInitialAdmin } = require('./services/adminBootstrap');
 
 // Routes
 const authRoutes = require('./routes/authRoutes');
@@ -39,14 +58,22 @@ if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
 if (process.env.NODE_ENV === 'production' && !process.env.CORS_ORIGINS) {
   throw new Error('CORS_ORIGINS must list the deployed frontend origin in production.');
 }
+if (process.env.NODE_ENV === 'production' && !process.env.ADMIN_EMAIL) {
+  throw new Error('ADMIN_EMAIL must be configured so new account registrations can be reviewed.');
+}
 if (process.env.NODE_ENV === 'production') {
   if (!process.env.MONGODB_URI) throw new Error('MONGODB_URI must point to the production database.');
-  if (!process.env.RESUME_STORAGE_DIR) throw new Error('RESUME_STORAGE_DIR must point to persistent private storage.');
+  const resumeStorage = getSupabaseStorageConfig();
+  if (!resumeStorage.configured && !process.env.RESUME_STORAGE_DIR) {
+    throw new Error('Configure private Supabase resume storage (SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY) or a persistent RESUME_STORAGE_DIR.');
+  }
   if (!process.env.APP_BASE_URL || !process.env.APP_BASE_URL.startsWith('https://')) {
     throw new Error('APP_BASE_URL must be the HTTPS address of the deployed frontend.');
   }
   if (!getAIConfig().configured) throw new Error('Configure the selected AI provider key before starting in production.');
-  if (getEmailDeliveryStatus().mode !== 'smtp') throw new Error('Configure working SMTP settings before starting in production.');
+  if (!['smtp', 'resend'].includes(getEmailDeliveryStatus().mode)) {
+    throw new Error('Configure Resend (RESEND_API_KEY and EMAIL_FROM) or working SMTP settings before starting in production.');
+  }
   if (!process.env.PISTON_API_URL) throw new Error('PISTON_API_URL must point to the approved code runner in production.');
 
   for (const origin of allowedOrigins) {
@@ -86,12 +113,18 @@ app.use('/', rootRoutes);
 const mongoUri = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/skillbridge_ai';
 mongoose
   .connect(mongoUri)
-  .then(() => {
+  .then(async () => {
     console.log('MongoDB connected');
+    // Existing accounts predate administrator approval; preserve them as approved.
+    await mongoose.connection.collection('users').updateMany(
+      { approvalStatus: { $exists: false } },
+      { $set: { approvalStatus: 'approved' } }
+    );
+    await ensureInitialAdmin();
     startRoadmapReminderScheduler();
   })
   .catch((err) => {
-    console.error('MongoDB connection error:', err);
+    console.error('Database initialization error:', err);
     process.exit(1);
   });
 

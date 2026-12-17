@@ -41,6 +41,7 @@ import {
 import { PageHeader } from '../../components/common/PageHeader';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
 import { colors } from '../../theme/theme';
+import { useAuth } from '../../context/AuthContext';
 import placementService, { KANBAN_STAGES } from '../../services/placementService';
 
 const getToday = () => {
@@ -55,9 +56,11 @@ const createEmptyApplication = () => ({
 });
 
 export const PlacementTrackerPage = () => {
+  const { user } = useAuth();
+  const userId = user?._id || user?.id;
   const [applications, setApplications] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [viewMode, setViewMode] = useState('kanban'); // 'kanban' | 'table'
+  const [viewMode, setViewMode] = useState('table'); // 'kanban' | 'table'
   const [toast, setToast] = useState(null);
   const [loadError, setLoadError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -72,22 +75,24 @@ export const PlacementTrackerPage = () => {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
 
-  const fetchApplications = async () => {
+  const fetchApplications = async (isCurrent = () => true) => {
     setLoading(true);
     setLoadError('');
     try {
       const res = await placementService.getApplications();
-      setApplications(Array.isArray(res.data) ? res.data : []);
+      if (isCurrent()) setApplications(Array.isArray(res.data) ? res.data : []);
     } catch (error) {
-      setLoadError(error.response?.data?.message || 'Could not load your application tracker. Try again.');
+      if (isCurrent()) setLoadError(error.response?.data?.message || 'Could not load your application tracker. Try again.');
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchApplications();
-  }, []);
+    let isCurrent = true;
+    fetchApplications(() => isCurrent);
+    return () => { isCurrent = false; };
+  }, [userId]);
 
   const handleStageChange = async (appId, newStatus) => {
     try {

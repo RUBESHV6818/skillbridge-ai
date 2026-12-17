@@ -7,25 +7,27 @@ import {
   Button,
   FormControlLabel,
   Checkbox,
+  ToggleButton,
+  ToggleButtonGroup,
   Link,
   Alert,
-  Divider,
   InputAdornment,
   IconButton,
 } from '@mui/material';
-import { Eye, EyeOff, GraduationCap, ArrowRight, CheckCircle2, Sparkles } from 'lucide-react';
+import { Eye, EyeOff, GraduationCap, ArrowRight, CheckCircle2, Sparkles, BookOpen, Users, UserRound, ShieldCheck } from 'lucide-react';
 import { Link as RouterLink, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { colors } from '../../theme/theme';
-import authService, { MOCK_USERS } from '../../services/authService';
+import authService from '../../services/authService';
 
 export const LoginPage = () => {
-  const { login, demoLogin } = useAuth();
+  const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [selectedRole, setSelectedRole] = useState('student');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
 
@@ -52,6 +54,10 @@ export const LoginPage = () => {
 
     try {
       const user = await login(email, password);
+      if (user.role !== selectedRole) {
+        await authService.logout();
+        throw new Error(`This account is registered as ${user.role}. Select the matching sign-in option.`);
+      }
       const redirectPath = location.state?.from?.pathname || (
         user.role === 'coordinator' ? '/coordinator/cohort' :
         user.role === 'mentor' ? '/mentor/students' :
@@ -60,27 +66,7 @@ export const LoginPage = () => {
       );
       navigate(redirectPath, { replace: true });
     } catch (err) {
-      setFormError(err.response?.data?.message || 'Invalid credentials. Please verify your college email and password.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleQuickDemoLogin = async (roleKey) => {
-    const persona = MOCK_USERS[roleKey];
-    setEmail(persona.email);
-    setPassword('PlacementReady#2025');
-    setLoading(true);
-    try {
-      await demoLogin(roleKey);
-      const targetPath =
-        persona.role === 'coordinator' ? '/coordinator/cohort' :
-        persona.role === 'mentor' ? '/mentor/students' :
-        persona.role === 'admin' ? '/admin/users' :
-        '/dashboard';
-      navigate(targetPath, { replace: true });
-    } catch (err) {
-      setFormError(err.response?.data?.message || 'Could not sign in to the demo account. Make sure the backend is running.');
+      setFormError(err.response?.data?.message || err.message || 'Invalid credentials. Please verify your email and password.');
     } finally {
       setLoading(false);
     }
@@ -108,7 +94,7 @@ export const LoginPage = () => {
       sx={{
         minHeight: '100vh',
         display: 'grid',
-        gridTemplateColumns: { xs: '1fr', md: 'minmax(340px, 0.92fr) minmax(520px, 1.08fr)' },
+        gridTemplateColumns: { xs: '1fr', md: 'minmax(340px, 0.92fr) minmax(600px, 1.08fr)' },
         background: 'linear-gradient(135deg, #f8f7fc 0%, #f1eff8 100%)',
         '@keyframes loginRise': {
           from: { opacity: 0, transform: 'translateY(18px)' },
@@ -257,7 +243,7 @@ export const LoginPage = () => {
             Welcome back.
           </Typography>
           <Typography variant="body1" sx={{ color: colors.inkSecondary, lineHeight: 1.65 }}>
-            Sign in and pick up where your career journey left off.
+            Choose your account type, then sign in to continue.
           </Typography>
         </Box>
 
@@ -276,6 +262,39 @@ export const LoginPage = () => {
           {verificationMessage && <Alert severity="info" sx={{ mb: 2 }}>{verificationMessage}</Alert>}
 
           <form onSubmit={handleSubmit} noValidate>
+            <Typography variant="body2" sx={{ fontWeight: 600, mb: 1, color: colors.ink }}>
+              Sign in as
+            </Typography>
+            <ToggleButtonGroup
+              exclusive
+              fullWidth
+              value={selectedRole}
+              onChange={(_, role) => {
+                if (role) {
+                  setSelectedRole(role);
+                  setFormError('');
+                }
+              }}
+              aria-label="Choose account type"
+              sx={{ mb: 2.5, gap: 1, '& .MuiToggleButtonGroup-grouped': { border: '1px solid rgba(78, 65, 171, .18) !important', borderRadius: '12px !important', textTransform: 'none' } }}
+            >
+              {[
+                { role: 'student', label: 'Student', Icon: BookOpen },
+                { role: 'coordinator', label: 'Coordinator', Icon: Users },
+                { role: 'mentor', label: 'Mentor', Icon: UserRound },
+                { role: 'admin', label: 'Admin', Icon: ShieldCheck },
+              ].map(({ role, label, Icon }) => (
+                <ToggleButton
+                  key={role}
+                  value={role}
+                  sx={{ py: 1.1, display: 'flex', flexDirection: 'column', gap: 0.5, fontWeight: 600, color: colors.inkSecondary, '&.Mui-selected': { color: colors.accent, backgroundColor: 'rgba(78, 65, 171, .09)' } }}
+                >
+                  <Icon size={18} />
+                  {label}
+                </ToggleButton>
+              ))}
+            </ToggleButtonGroup>
+
             <Box sx={{ mb: 2 }}>
               <Typography
                 component="label"
@@ -368,110 +387,6 @@ export const LoginPage = () => {
             </Button>
           </form>
 
-          {/* Quick Demo Personas Selector for Hackathon Reviewers */}
-          <Divider sx={{ my: 2 }}>
-            <Typography variant="caption" sx={{ color: colors.inkTertiary, px: 1, fontSize: '0.6875rem' }}>
-              OR SIGN IN AS DEMO PERSONA
-            </Typography>
-          </Divider>
-
-          <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1 }}>
-            <Button
-              variant="outlined"
-              size="small"
-              onClick={() => handleQuickDemoLogin('student')}
-              sx={{
-                textAlign: 'left',
-                justifyContent: 'flex-start',
-                py: 0.8,
-                px: 1.25,
-                fontSize: '0.75rem',
-                borderColor: colors.borderLight,
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'flex-start',
-              }}
-            >
-              <Typography variant="caption" sx={{ fontWeight: 600, color: colors.ink }}>
-                Aarthi Raman
-              </Typography>
-              <Typography variant="caption" sx={{ fontSize: '0.6875rem', color: colors.inkSecondary }}>
-                Student (Final Yr)
-              </Typography>
-            </Button>
-
-            <Button
-              variant="outlined"
-              size="small"
-              onClick={() => handleQuickDemoLogin('coordinator')}
-              sx={{
-                textAlign: 'left',
-                justifyContent: 'flex-start',
-                py: 0.8,
-                px: 1.25,
-                fontSize: '0.75rem',
-                borderColor: colors.borderLight,
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'flex-start',
-              }}
-            >
-              <Typography variant="caption" sx={{ fontWeight: 600, color: colors.ink }}>
-                Prof. Soundararajan
-              </Typography>
-              <Typography variant="caption" sx={{ fontSize: '0.6875rem', color: colors.inkSecondary }}>
-                Placement Cell
-              </Typography>
-            </Button>
-
-            <Button
-              variant="outlined"
-              size="small"
-              onClick={() => handleQuickDemoLogin('mentor')}
-              sx={{
-                textAlign: 'left',
-                justifyContent: 'flex-start',
-                py: 0.8,
-                px: 1.25,
-                fontSize: '0.75rem',
-                borderColor: colors.borderLight,
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'flex-start',
-              }}
-            >
-              <Typography variant="caption" sx={{ fontWeight: 600, color: colors.ink }}>
-                Priya Sundaram
-              </Typography>
-              <Typography variant="caption" sx={{ fontSize: '0.6875rem', color: colors.inkSecondary }}>
-                Alumni Mentor
-              </Typography>
-            </Button>
-
-            <Button
-              variant="outlined"
-              size="small"
-              onClick={() => handleQuickDemoLogin('admin')}
-              sx={{
-                textAlign: 'left',
-                justifyContent: 'flex-start',
-                py: 0.8,
-                px: 1.25,
-                fontSize: '0.75rem',
-                borderColor: colors.borderLight,
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'flex-start',
-              }}
-            >
-              <Typography variant="caption" sx={{ fontWeight: 600, color: colors.ink }}>
-                Platform Admin
-              </Typography>
-              <Typography variant="caption" sx={{ fontSize: '0.6875rem', color: colors.inkSecondary }}>
-                Full System Access
-              </Typography>
-            </Button>
-          </Box>
         </Card>
 
         {/* Footer Link */}

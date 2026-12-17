@@ -56,7 +56,7 @@ const DRAWER_WIDTH = 256;
 const COLLAPSED_DRAWER_WIDTH = 72;
 
 export const AppLayout = () => {
-  const { user, role, logout, switchRoleDev } = useAuth();
+  const { user, role, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const muiTheme = useTheme();
@@ -67,7 +67,6 @@ export const AppLayout = () => {
   const [profileAnchor, setProfileAnchor] = useState(null);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [pendingMentorReviews, setPendingMentorReviews] = useState(0);
-  const [roleSwitchError, setRoleSwitchError] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -203,9 +202,6 @@ export const AppLayout = () => {
               >
                 SkillBridge <span style={{ color: colors.accent }}>AI</span>
               </Typography>
-              <Typography variant="caption" sx={{ color: colors.inkTertiary, display: 'block', fontSize: '0.6875rem' }}>
-                Engineering Placement Platform
-              </Typography>
             </Box>
           )}
         </Box>
@@ -280,7 +276,11 @@ export const AppLayout = () => {
                   ? 'Career Mentor'
                   : role === 'admin'
                   ? 'Administrator'
-                  : 'Final-year B.Tech'}
+                  : user?.degree
+                  ? [user.degree, user.branch].filter(Boolean).join(' · ')
+                  : user?.branch
+                  ? user.branch
+                  : 'Student'}
               </Typography>
             </Box>
           </Box>
@@ -490,19 +490,6 @@ export const AppLayout = () => {
                 placeholder="Search skills, JDs, companies..."
                 sx={{ fontSize: '0.8125rem', width: '100%', color: colors.ink }}
               />
-              <Typography
-                variant="caption"
-                sx={{
-                  color: colors.inkTertiary,
-                  fontSize: '0.6875rem',
-                  border: `1px solid ${colors.border}`,
-                  px: 0.5,
-                  borderRadius: 0.75,
-                  ml: 0.5,
-                }}
-              >
-                ⌘K
-              </Typography>
             </Box>
 
             {/* Notifications Button */}
@@ -625,95 +612,9 @@ export const AppLayout = () => {
             maxWidth: 1240,
             width: '100%',
             mx: 'auto',
-            pb: { xs: 13, sm: 10 }, // Keep content clear of the fixed role switcher.
           }}
         >
           <Outlet />
-        </Box>
-
-        {/* Dev-Only Role Switcher Footer Bar (Required for Hackathon Evaluation) */}
-        <Box
-          sx={{
-            position: 'fixed',
-            bottom: { xs: 8, sm: 12 },
-            right: { xs: 8, sm: 16 },
-            left: { xs: 8, sm: 'auto' },
-            maxWidth: { xs: 'calc(100vw - 16px)', sm: 'none' },
-            boxSizing: 'border-box',
-            zIndex: 1300,
-            backgroundColor: 'rgba(23, 22, 28, 0.94)',
-            backdropFilter: 'blur(8px)',
-            color: '#FFFFFF',
-            px: { xs: 1, sm: 2 },
-            py: { xs: 0.75, sm: 0.85 },
-            borderRadius: 2,
-            display: 'flex',
-            alignItems: 'center',
-            gap: { xs: 0.5, sm: 1.5 },
-            justifyContent: { xs: 'center', sm: 'flex-start' },
-            flexWrap: { xs: 'wrap', sm: 'nowrap' },
-            boxShadow: '0 4px 20px rgba(0, 0, 0, 0.25)',
-            border: '1px solid rgba(255, 255, 255, 0.12)',
-          }}
-        >
-          <Typography
-            variant="caption"
-            sx={{
-              display: { xs: 'none', sm: 'block' },
-              color: '#A19EB0',
-              fontWeight: 600,
-              fontSize: '0.6875rem',
-              letterSpacing: '0.04em',
-              textTransform: 'uppercase',
-            }}
-          >
-            Demo Role Switcher:
-          </Typography>
-          {[
-            { id: 'student', label: 'Student' },
-            { id: 'coordinator', label: 'Coordinator' },
-            { id: 'mentor', label: 'Mentor' },
-            { id: 'admin', label: 'Admin' },
-          ].map((r) => {
-            const isCurrent = role === r.id;
-            return (
-              <Box
-                key={r.id}
-                onClick={async () => {
-                  if (isCurrent) return;
-                  setRoleSwitchError('');
-                  try {
-                    await switchRoleDev(r.id);
-                    if (r.id === 'student') navigate('/dashboard');
-                    else if (r.id === 'coordinator') navigate('/coordinator/cohort');
-                    else if (r.id === 'mentor') navigate('/mentor/students');
-                    else if (r.id === 'admin') navigate('/admin/users');
-                  } catch (error) {
-                    setRoleSwitchError(error.response?.data?.message || 'Could not switch demo account. Check that the backend is running.');
-                  }
-                }}
-                sx={{
-                  cursor: 'pointer',
-                  px: { xs: 0.85, sm: 1.25 },
-                  py: { xs: 0.45, sm: 0.35 },
-                  borderRadius: 1,
-                  fontSize: { xs: '0.6875rem', sm: '0.75rem' },
-                  whiteSpace: 'nowrap',
-                  fontWeight: isCurrent ? 600 : 400,
-                  backgroundColor: isCurrent ? colors.accent : 'rgba(255, 255, 255, 0.08)',
-                  color: isCurrent ? '#FFFFFF' : '#D1CFDF',
-                  transition: 'all 120ms ease',
-                  '&:hover': {
-                    backgroundColor: isCurrent ? colors.accentHover : 'rgba(255, 255, 255, 0.16)',
-                    color: '#FFFFFF',
-                  },
-                }}
-              >
-                {r.label}
-              </Box>
-            );
-          })}
-          {roleSwitchError && <Typography variant="caption" sx={{ color: '#FFC4C4', maxWidth: 220 }}>{roleSwitchError}</Typography>}
         </Box>
       </Box>
     </Box>

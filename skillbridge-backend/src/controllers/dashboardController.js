@@ -21,6 +21,19 @@ exports.getDashboard = async (req, res, next) => {
     ]);
     const primaryResume = resumes.find((resume) => resume.isPrimary) || resumes[0] || null;
     const targetRole = req.user.targetRoleConfirmed ? String(req.user.targetRole || '').trim() : '';
+    const reviewedResumes = resumes
+      .filter((resume) => Number.isFinite(resume.aiResumeIntelligence?.result?.overallScore))
+      .sort((left, right) => new Date(right.aiResumeIntelligence?.analyzedAt || 0) - new Date(left.aiResumeIntelligence?.analyzedAt || 0));
+    const savedReviewResume = primaryResume && Number.isFinite(primaryResume.aiResumeIntelligence?.result?.overallScore)
+      ? primaryResume
+      : reviewedResumes[0] || null;
+    const savedReview = savedReviewResume?.aiResumeIntelligence;
+    const savedResumeReview = savedReview ? {
+      score: savedReview.result.overallScore,
+      fileName: savedReviewResume.fileName,
+      targetRole: savedReview.targetRole || savedReview.result.targetRole || '',
+      analyzedAt: savedReview.analyzedAt || null,
+    } : null;
     const skillAnalysis = primaryResume?.aiRoleAnalysis?.targetRole === targetRole
       ? primaryResume.aiRoleAnalysis.result
       : null;
@@ -124,6 +137,8 @@ exports.getDashboard = async (req, res, next) => {
       healthScore,
       healthBreakdown: scores,
       targetRole: targetRole || null,
+      savedResumeReview,
+      resumeReviewMatchesRole,
       analysisSources: {
         resumeReview: resumeReviewMatchesRole ? resumeReview?.analysisProvider || null : null,
         skillGap: skillAnalysis?.analysisProvider || null,

@@ -4,6 +4,7 @@ import {
   Card,
   Typography,
   TextField,
+  MenuItem,
   Button,
   Grid,
   Divider,
@@ -27,6 +28,7 @@ import { PageHeader } from '../../components/common/PageHeader';
 import { useAuth } from '../../context/AuthContext';
 import authService from '../../services/authService';
 import { colors } from '../../theme/theme';
+import { DEGREE_OPTIONS } from '../../constants/degrees';
 
 export const ProfilePage = () => {
   const { user, updateUser } = useAuth();
@@ -35,7 +37,9 @@ export const ProfilePage = () => {
     email: user?.email || '',
     phone: user?.phone || '',
     department: user?.department || '',
-    college: user?.college || '',
+    branch: user?.branch || '',
+    degree: user?.degree || '',
+    college: user?.college === 'Chennai Institute of Technology' ? '' : user?.college || '',
     batchYear: user?.batchYear ?? '',
     cgpa: user?.cgpa ?? '',
     targetRole: user?.targetRole || '',
@@ -59,7 +63,8 @@ export const ProfilePage = () => {
       if (!active) return;
       setFormData({
         name: data.name || '', email: data.email || '', phone: data.phone || '',
-        department: data.department || '', college: data.college || '',
+        department: data.department || '', branch: data.branch || '', degree: data.degree || '',
+        college: data.college === 'Chennai Institute of Technology' ? '' : data.college || '',
         batchYear: data.batchYear ?? '', cgpa: data.cgpa ?? '',
         targetRole: data.targetRole || '', targetRoleConfirmed: Boolean(data.targetRoleConfirmed),
         linkedin: data.linkedin || '', github: data.github || '',
@@ -140,8 +145,8 @@ export const ProfilePage = () => {
                   <Typography variant="h4" sx={{ fontWeight: 700, fontSize: '1.2rem', color: colors.ink }}>
                     {formData.name}
                   </Typography>
-                  <Typography variant="caption" sx={{ color: colors.inkSecondary }}>
-                    {formData.batchYear ? `Graduation year: ${formData.batchYear}` : 'Graduation year not set'}{formData.department ? ` • ${formData.department}` : ''}
+                    <Typography variant="caption" sx={{ color: colors.inkSecondary }}>
+                    {[formData.degree || 'Degree not selected', formData.branch || null, formData.batchYear ? `Class of ${formData.batchYear}` : null].filter(Boolean).join(' • ')}
                   </Typography>
                 </Box>
               </Box>
@@ -173,6 +178,21 @@ export const ProfilePage = () => {
                   />
                 </Grid>
 
+                <Grid item xs={12}>
+                  <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5, fontSize: '0.8125rem' }}>
+                    College / Institution
+                  </Typography>
+                  <TextField
+                    fullWidth
+                    size="small"
+                    required
+                    inputProps={{ maxLength: 160 }}
+                    placeholder="Enter your college or institution name"
+                    value={formData.college}
+                    onChange={(e) => setFormData({ ...formData, college: e.target.value })}
+                  />
+                </Grid>
+
                 <Grid item xs={12} sm={6}>
                   <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5, fontSize: '0.8125rem' }}>
                     Department / Branch
@@ -186,7 +206,42 @@ export const ProfilePage = () => {
                   />
                 </Grid>
 
-                <Grid item xs={12} sm={3}>
+                <Grid item xs={12} sm={6}>
+                  <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5, fontSize: '0.8125rem' }}>
+                    Degree / Qualification
+                  </Typography>
+                  <TextField
+                    fullWidth
+                    size="small"
+                    select
+                    value={formData.degree}
+                    onChange={(e) => setFormData({ ...formData, degree: e.target.value })}
+                  >
+                    <MenuItem value="">Select your degree</MenuItem>
+                    {DEGREE_OPTIONS.map((degree) => <MenuItem key={degree} value={degree}>{degree}</MenuItem>)}
+                  </TextField>
+                </Grid>
+
+                <Grid item xs={12} sm={4}>
+                  <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5, fontSize: '0.8125rem' }}>
+                    Branch code
+                  </Typography>
+                  <TextField
+                    fullWidth
+                    size="small"
+                    select
+                    value={formData.branch}
+                    onChange={(e) => setFormData({ ...formData, branch: e.target.value })}
+                    helperText="Shown beside your degree in the profile card."
+                  >
+                    <MenuItem value="">Select branch code</MenuItem>
+                    {['CSE', 'IT', 'ECE', 'EEE', 'Mechanical', 'Civil', 'AI & DS', 'CSE (AI & ML)', 'Other'].map((branch) => (
+                      <MenuItem key={branch} value={branch}>{branch}</MenuItem>
+                    ))}
+                  </TextField>
+                </Grid>
+
+                <Grid item xs={12} sm={4}>
                   <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5, fontSize: '0.8125rem' }}>
                     Graduation Year
                   </Typography>
@@ -200,7 +255,7 @@ export const ProfilePage = () => {
                   />
                 </Grid>
 
-                <Grid item xs={12} sm={3}>
+                <Grid item xs={12} sm={4}>
                   <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5, fontSize: '0.8125rem' }}>
                     Current CGPA
                   </Typography>

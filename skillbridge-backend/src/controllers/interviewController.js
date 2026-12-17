@@ -4,6 +4,7 @@ const Resume = require('../models/Resume');
 const { createNotification } = require('../services/notificationService');
 const { generateQuestions, generateFollowUp, evaluateAnswers } = require('../services/aiInterviewService');
 const { runSampleCases } = require('../services/codeExecutionService');
+const { getAIConfig } = require('../services/aiProvider');
 
 exports.runCodeSamples = async (req, res, next) => {
   try {
@@ -70,8 +71,27 @@ exports.startSession = async (req, res, next) => {
       resumeText: track === 'technical' ? (resume?.extractedText || '') : '',
       skillGaps,
     });
-    if (!aiInterview) {
-      return res.status(503).json({ message: 'The configured AI provider could not create and verify questions for this role and resume. No generic questions were substituted. Check the selected provider key, model access, or quota, then retry.' });
+    if (!aiInterview || aiInterview.error) {
+      const aiConfig = getAIConfig();
+      if (!aiConfig.configured) {
+        return res.status(503).json({ message: 'Interview question generation is not configured. Add a valid API key for the selected AI provider in the backend .env file, then restart the backend.' });
+      }
+      if (aiInterview?.error?.reason === 'validation') {
+        const details = (aiInterview.error.details || []).slice(0, 3).join(' ');
+        return res.status(502).json({ message: `The AI provider returned ${track} questions that did not pass the app’s answer-key and format checks. No session was saved. ${details || 'Please retry; if it keeps happening, check the backend terminal for provider diagnostics.'}` });
+      }
+      if (aiInterview?.error?.reason === 'invalid_count') {
+        return res.status(502).json({ message: `The AI provider returned the wrong number of ${track} questions. No session was saved. Retry once; if it repeats, check the backend terminal for provider diagnostics.` });
+      }
+      const statusCode = aiInterview?.error?.statusCode;
+      const providerProblem = statusCode === 401 || statusCode === 403
+        ? 'The AI provider rejected the API key or model access.'
+        : statusCode === 429
+          ? 'The AI provider quota or rate limit was reached.'
+          : statusCode === 400
+            ? 'The AI provider rejected the question-generation request.'
+            : 'The AI provider is unavailable or timed out.';
+      return res.status(503).json({ message: `${providerProblem} No generic questions were substituted. Check the backend terminal for provider details, then try again.` });
     }
     const questions = aiInterview.questions;
     if (resume) {

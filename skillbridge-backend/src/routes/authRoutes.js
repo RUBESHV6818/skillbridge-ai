@@ -6,18 +6,12 @@ const crypto = require('crypto');
 const rateLimit = require('express-rate-limit');
 const User = require('../models/User');
 const { authenticate } = require('../middleware/authenticate');
-const { sendVerificationEmail, sendPasswordResetEmail, getEmailDeliveryStatus } = require('../services/emailService');
+const { sendVerificationEmail, sendPasswordResetEmail, sendAdminRegistrationNotification, getEmailDeliveryStatus } = require('../services/emailService');
 
 const router = express.Router();
 const registrationLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false });
 const passwordResetLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false });
 const verificationEmailLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false });
-const demoPersonas = [
-  { name: 'Aarthi Raman', email: 'aarthi.raman@student.demo.skillbridge.local', role: 'student', department: 'Computer Science and Engineering', college: 'Chennai Institute of Technology', batchYear: 2025, cgpa: 8.42, targetRole: 'Full Stack Engineer', targetRoleConfirmed: true },
-  { name: 'Prof. K. Soundararajan', email: 'placement.cell@coordinator.demo.skillbridge.local', role: 'coordinator', department: 'Training & Placement Directorate', college: 'Chennai Institute of Technology' },
-  { name: 'Priya Sundaram', email: 'priya.sundaram@mentor.demo.skillbridge.local', role: 'mentor', department: 'Alumni Mentor', college: 'Chennai Institute of Technology' },
-  { name: 'Rajeshwaran S', email: 'admin@admin.demo.skillbridge.local', role: 'admin', department: 'Platform Administration', college: 'SkillBridge AI' },
-];
 
 function serializeUser(user) {
   return {
@@ -27,8 +21,11 @@ function serializeUser(user) {
     email: user.email,
     role: user.role,
     verified: user.verified,
+    approvalStatus: user.approvalStatus || 'approved',
     phone: user.phone || '',
     department: user.department || '',
+    branch: user.branch || '',
+    degree: user.degree || '',
     college: user.college || '',
     batchYear: user.batchYear ?? null,
     cgpa: user.cgpa ?? null,
@@ -47,12 +44,20 @@ function serializeUser(user) {
 // Register a new user
 router.post('/register', registrationLimiter, async (req, res, next) => {
   try {
-    const { name, password, role, targetRole, department, college, batchYear } = req.body || {};
+    const { name, password, targetRole, department, degree, college, batchYear } = req.body || {};
+    const role = typeof req.body?.role === 'string' ? req.body.role : 'student';
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
     if (!name || !email || !password) {
       return res.status(400).json({ message: 'Name, email and password required' });
     }
     if (!/^\S+@\S+\.\S+$/.test(email)) return res.status(400).json({ message: 'Enter a valid email address.' });
+    if (!['student', 'coordinator', 'mentor'].includes(role)) {
+      return res.status(400).json({ message: 'Choose Student, Coordinator, or Mentor. Administrator accounts are provisioned by the platform owner.' });
+    }
+    const adminEmail = String(process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+    if (!/^\S+@\S+\.\S+$/.test(adminEmail)) {
+      return res.status(503).json({ message: 'Account registration is temporarily unavailable because administrator review is not configured.' });
+    }
     const existing = await User.findOne({ email });
     if (existing) {
       return res.status(409).json({ message: 'User already exists' });
@@ -69,12 +74,20 @@ router.post('/register', registrationLimiter, async (req, res, next) => {
       targetRole: typeof targetRole === 'string' ? targetRole.trim().slice(0, 120) : '',
       targetRoleConfirmed: typeof targetRole === 'string' && Boolean(targetRole.trim()),
       department: typeof department === 'string' ? department.trim().slice(0, 120) : '',
+      degree: typeof degree === 'string' ? degree.trim().slice(0, 80) : '',
       college: typeof college === 'string' ? college.trim().slice(0, 160) : '',
-      batchYear: Number.isInteger(Number(batchYear)) ? Number(batchYear) : null,
+      batchYear: batchYear !== '' && batchYear !== undefined && batchYear !== null && Number.isInteger(Number(batchYear)) ? Number(batchYear) : null,
       verificationToken,
       verificationTokenExpires,
     });
     await user.save();
+    try {
+      await sendAdminRegistrationNotification(adminEmail, user);
+    } catch (mailErr) {
+      await User.deleteOne({ _id: user._id });
+      console.error(`[Auth] Admin registration notification failed: ${mailErr.code || mailErr.message}`);
+      return res.status(503).json({ message: 'We could not notify the administrator, so this registration was not completed. Please try again later.' });
+    }
     let emailDelivery;
     try {
       emailDelivery = await sendVerificationEmail(user.email, verificationToken);
@@ -210,41 +223,6 @@ router.post('/resend-verification', verificationEmailLimiter, async (req, res, n
 
 
 // Login existing user
-router.post('/demo-login', async (req, res, next) => {
-  try {
-    // Demo personas are only available in local development, never in production.
-    if (process.env.NODE_ENV === 'production' || process.env.ENABLE_DEMO_LOGIN === 'false') {
-      return res.status(404).json({ message: 'Demo sign-in is unavailable.' });
-    }
-    const { role } = req.body || {};
-    const persona = demoPersonas.find((item) => item.role === role);
-    if (!persona) return res.status(400).json({ message: 'Choose a valid demo persona.' });
-    const demoPassword = 'PlacementReady#2025';
-    const demoUsers = {};
-    for (const item of demoPersonas) {
-      let account = await User.findOne({ email: item.email });
-      if (!account) {
-        account = await User.create({ ...item, password: await bcrypt.hash(demoPassword, 10), verified: true, status: 'active' });
-      } else if (account.role !== item.role || !(await bcrypt.compare(demoPassword, account.password))) {
-        return res.status(409).json({ message: 'A real account already uses a demo email. Sign in with that account’s own password instead.' });
-      }
-      demoUsers[item.role] = account;
-    }
-    const demoStudent = demoUsers.student;
-    const demoMentor = demoUsers.mentor;
-    if (demoStudent && demoMentor && !demoStudent.assignedMentor) {
-      demoStudent.assignedMentor = demoMentor._id;
-      await demoStudent.save();
-    }
-    const user = demoUsers[role];
-    if (role === 'student' && !user.targetRoleConfirmed) user.targetRoleConfirmed = Boolean(user.targetRole);
-    user.lastLoginAt = new Date();
-    await user.save();
-    const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET, { expiresIn: '7d' });
-    res.json({ token, user: serializeUser(user) });
-  } catch (err) { next(err); }
-});
-
 router.post('/login', async (req, res, next) => {
   try {
     const { email, password } = req.body;
@@ -261,6 +239,12 @@ router.post('/login', async (req, res, next) => {
     }
     if (!user.verified) {
       return res.status(403).json({ message: 'Please verify your email before logging in. Check backend console for verification link.' });
+    }
+    if (user.approvalStatus !== 'approved') {
+      const message = user.approvalStatus === 'rejected'
+        ? 'Your account registration was not approved. Contact the platform administrator for help.'
+        : 'Your email is verified. Your account is awaiting administrator approval; you can sign in after it is approved.';
+      return res.status(403).json({ code: 'ACCOUNT_NOT_APPROVED', message });
     }
     user.lastLoginAt = new Date();
     await user.save();
@@ -288,7 +272,7 @@ router.put('/me', authenticate, async (req, res, next) => {
       return res.status(400).json({ message: 'Name is required and must be 100 characters or fewer.' });
     }
 
-    const fields = ['phone', 'department', 'college', 'targetRole', 'linkedin', 'github'];
+    const fields = ['phone', 'department', 'branch', 'degree', 'college', 'targetRole', 'linkedin', 'github'];
     for (const field of fields) {
       if (body[field] !== undefined && typeof body[field] !== 'string') {
         return res.status(400).json({ message: `${field} must be text.` });

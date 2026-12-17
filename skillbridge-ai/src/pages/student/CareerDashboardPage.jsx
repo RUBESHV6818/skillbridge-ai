@@ -46,15 +46,21 @@ import { PageHeader } from '../../components/common/PageHeader';
 import { StatCard } from '../../components/common/StatCard';
 import { ScoreRing } from '../../components/common/ScoreRing';
 import { colors } from '../../theme/theme';
+import { useAuth } from '../../context/AuthContext';
 import dashboardService from '../../services/dashboardService';
 
 export const CareerDashboardPage = () => {
+  const { user } = useAuth();
+  const userId = user?._id || user?.id;
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
 
   useEffect(() => {
     let isMounted = true;
+    setData(null);
+    setLoading(true);
+    setLoadError('');
     dashboardService.getSummary().then((res) => {
       if (isMounted) {
         setData(res.data);
@@ -69,7 +75,7 @@ export const CareerDashboardPage = () => {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [userId]);
 
   const getStatusChip = (status) => {
     switch (status) {
@@ -221,6 +227,12 @@ export const CareerDashboardPage = () => {
 
             {/* Sub-weights */}
             <Box sx={{ pt: 2, mt: 2, borderTop: `1px solid ${colors.borderLight}` }}>
+              {data.savedResumeReview && data.targetRole && data.healthBreakdown.resumeScore == null && (
+                <Alert severity="info" sx={{ mb: 1.5, py: 0.25, '& .MuiAlert-message': { fontSize: '0.75rem' } }}>
+                  This saved resume review is general or for another role, so it is not included in readiness for {data.targetRole}.{' '}
+                  <Link component={RouterLink} to="/resume-intelligence" underline="hover">Review for this role</Link>
+                </Alert>
+              )}
               <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.75 }}>
                 <Typography variant="caption" sx={{ color: colors.inkSecondary }}>
                   AI Resume Review ({data.healthBreakdown.resumeWeight ?? 40}%)
@@ -255,10 +267,12 @@ export const CareerDashboardPage = () => {
             <Grid item xs={12} sm={6}>
               <StatCard
                 title="AI Resume Review"
-                value={data.healthBreakdown.resumeScore ?? '—'}
+                value={data.savedResumeReview?.score ?? data.healthBreakdown.resumeScore ?? '—'}
                 unit="/ 100"
-                tooltip="Saved AI review of the extracted resume text. This is guidance, not an ATS score or hiring prediction."
-                subtitle={data.primaryResumeName ? `Primary: ${data.primaryResumeName}` : 'Upload a resume to see text signals'}
+                tooltip="Saved AI review of the extracted resume text. Reviews for another target role remain visible here but are excluded from the current readiness score. This is guidance, not an ATS score or hiring prediction."
+                subtitle={data.savedResumeReview
+                  ? `Saved review · ${data.savedResumeReview.fileName}${data.targetRole && data.savedResumeReview.targetRole !== data.targetRole ? ` · ${data.savedResumeReview.targetRole ? `reviewed for ${data.savedResumeReview.targetRole}` : 'general review'}; not counted for ${data.targetRole}` : ''}`
+                  : data.primaryResumeName ? `Primary: ${data.primaryResumeName} · Not reviewed yet` : 'Upload a resume to see text signals'}
                 icon={FileText}
                 action={
                   <Button
@@ -278,7 +292,7 @@ export const CareerDashboardPage = () => {
                 title="Mock Interview Score"
                 value={data.healthBreakdown.interviewScore ?? '—'}
                 unit="/ 100"
-                tooltip="Score from your latest completed written interview practice session."
+                tooltip="Final evaluation score from your latest completed interview session. Completion records the session submission; it does not mean the score is a pass."
                 subtitle={data.latestInterviewAt ? `Completed: ${new Date(data.latestInterviewAt).toLocaleDateString()}` : 'No completed practice session'}
                 icon={Headphones}
                 action={

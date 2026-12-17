@@ -2,9 +2,10 @@
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
+const { getResumeStorageDir } = require('../services/resumeStorage');
 
 // Ensure upload directory exists
-const uploadDir = path.resolve(process.env.RESUME_STORAGE_DIR || path.join(__dirname, '../../uploads/resumes'));
+const uploadDir = getResumeStorageDir();
 if (!fs.existsSync(uploadDir)) {
   fs.mkdirSync(uploadDir, { recursive: true });
 }

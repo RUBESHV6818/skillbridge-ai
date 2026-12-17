@@ -1,7 +1,8 @@
 const crypto = require('crypto');
 const { requestStructuredAI } = require('./aiProvider');
 
-const VERSION = 2;
+// Bump this when changing score interpretation so old cached results are refreshed.
+const VERSION = 3;
 
 const RESPONSE_SCHEMA = {
   type: 'OBJECT',
@@ -43,6 +44,19 @@ function normalize(value) {
   return String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
+function normalizeScoreScale(raw) {
+  const scores = [raw.overallScore, ...raw.breakdown.map((item) => Number(item.score))];
+  // Some providers follow a 0–10 rubric despite the requested 0–100 contract.
+  // Convert only when the complete response consistently uses that scale.
+  if (scores.length > 1 && scores.every((score) => Number.isFinite(score) && score >= 0 && score <= 10)) {
+    return {
+      overallScore: raw.overallScore * 10,
+      breakdown: raw.breakdown.map((item) => ({ ...item, score: Number(item.score) * 10 })),
+    };
+  }
+  return { overallScore: raw.overallScore, breakdown: raw.breakdown };
+}
+
 async function requestAnalysis(prompt) {
   const response = await requestStructuredAI({
     prompt,
@@ -56,6 +70,7 @@ async function requestAnalysis(prompt) {
 
 function shapeAnalysis(raw, resumeText, targetRole, model, provider) {
   if (!raw || !Number.isInteger(raw.overallScore) || !Array.isArray(raw.breakdown)) return null;
+  const normalizedScores = normalizeScoreScale(raw);
   const normalizedResume = normalize(resumeText);
   const rewriteSuggestions = (raw.rewriteSuggestions || [])
     .filter((item) => {
@@ -73,9 +88,9 @@ function shapeAnalysis(raw, resumeText, targetRole, model, provider) {
       status: 'pending',
     }));
   return {
-    overallScore: raw.overallScore,
+    overallScore: normalizedScores.overallScore,
     summary: String(raw.summary || '').slice(0, 1300),
-    breakdown: raw.breakdown.slice(0, 5).map((item, index) => ({
+    breakdown: normalizedScores.breakdown.slice(0, 5).map((item, index) => ({
       id: `ai_breakdown_${index + 1}`,
       label: String(item.label || 'Resume evidence').slice(0, 100),
       score: Math.min(100, Math.max(0, Number(item.score) || 0)),
@@ -101,6 +116,7 @@ async function analyzeResumeIntelligence(resume, targetRole) {
   const prompt = [
     `Review this complete resume for clarity, relevance, evidence, and truthful impact. Target role: ${targetRole || 'No target role selected'}.`,
     'Give a resume-quality estimate, not an ATS or hiring score. Do not punish a resume for not matching unstated job requirements.',
+    'Return overallScore and every breakdown score as integer percentages from 0 to 100. Never use a 0–10 scale.',
     'For every rewrite suggestion, copy an exact contiguous current-resume phrase into before. Make after clearer without adding unverified metrics or claims. If the resume has no suitable phrase, return fewer suggestions.',
     'Use breakdown labels that help the candidate act: role focus, evidence and impact, clarity and structure, project detail, or technical specificity.',
     'Resume text:', resumeText,

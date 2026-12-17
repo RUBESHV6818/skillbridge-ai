@@ -26,7 +26,7 @@ export const register = async (req, res, next) => {
       password,
       role: role || 'student',
       department: department || 'Computer Science and Engineering',
-      college: college || 'Chennai Institute of Technology',
+      college: typeof college === 'string' ? college.trim() : '',
       batchYear: batchYear ? Number(batchYear) : 2025,
       targetRole: targetRole || 'Full Stack Engineer',
     });

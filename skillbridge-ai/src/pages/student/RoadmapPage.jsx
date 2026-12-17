@@ -28,7 +28,9 @@ import {
   BookOpen,
   Calendar,
   Layers,
+  ArrowRight,
 } from 'lucide-react';
+import { Link as RouterLink } from 'react-router-dom';
 import { PageHeader } from '../../components/common/PageHeader';
 import { colors } from '../../theme/theme';
 import roadmapService from '../../services/roadmapService';
@@ -351,10 +353,14 @@ export const RoadmapPage = () => {
                     </Box>
 
                     {task.resourceUrl && (
-                      <Link
-                        href={task.resourceUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                      (() => {
+                        const isInternalResource = task.resourceUrl.startsWith('/');
+                        return <Link
+                        component={isInternalResource ? RouterLink : 'a'}
+                        {...(isInternalResource
+                          ? { to: task.resourceUrl }
+                          : { href: task.resourceUrl, target: '_blank', rel: 'noopener noreferrer' })}
+                        aria-label={task.resourceTitle || (isInternalResource ? 'Open module' : 'Open learning documentation')}
                         sx={{
                           display: 'inline-flex',
                           alignItems: 'center',
@@ -366,10 +372,11 @@ export const RoadmapPage = () => {
                           '&:hover': { textDecoration: 'underline' },
                         }}
                       >
-                        <BookOpen size={13} />
-                        <span>Docs</span>
-                        <ExternalLink size={11} />
-                      </Link>
+                        {isInternalResource ? <ArrowRight size={13} /> : <BookOpen size={13} />}
+                        <span>{isInternalResource ? task.resourceTitle || 'Open module' : 'Docs'}</span>
+                        {isInternalResource ? null : <ExternalLink size={11} />}
+                      </Link>;
+                      })()
                     )}
                   </Box>
                 </Box>

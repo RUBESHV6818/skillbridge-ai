@@ -9,51 +9,43 @@ async function requestJson(prompt, responseSchema, { maxOutputTokens = 5000, tim
     timeoutMs,
   });
   if (result?.error) console.warn(`[Interview AI] ${result.error.provider} request failed (${result.error.message}).`);
-  return result?.data ? result : null;
+  return result?.data || result?.error ? result : null;
 }
 
-const QUESTION_SCHEMA = {
-  type: 'OBJECT',
-  properties: {
-    questions: {
-      type: 'ARRAY', minItems: 1, maxItems: 15,
-      items: {
-        type: 'OBJECT',
-        properties: {
-          kind: { type: 'STRING', enum: ['aptitude', 'coding', 'technical', 'hr'] },
-          category: { type: 'STRING' },
-          title: { type: 'STRING' },
-          question: { type: 'STRING' },
-          resumeEvidence: { type: 'STRING', description: 'A short exact quote copied from the supplied resume text that grounds this question.' },
-          timeLimitSeconds: { type: 'INTEGER', minimum: 60, maximum: 300 },
-          evaluationFocus: { type: 'ARRAY', minItems: 2, maxItems: 5, items: { type: 'STRING' } },
-          options: { type: 'ARRAY', maxItems: 4, items: { type: 'STRING' } },
-          correctOptionIndex: { type: 'INTEGER', minimum: -1, maximum: 3 },
-          answerExplanation: { type: 'STRING' },
-          starterCode: { type: 'STRING' },
-          functionName: { type: 'STRING' },
-          inputFormat: { type: 'STRING' },
-          outputFormat: { type: 'STRING' },
-          constraints: { type: 'ARRAY', maxItems: 8, items: { type: 'STRING' } },
-          examples: {
-            type: 'ARRAY', maxItems: 4,
-            items: {
-              type: 'OBJECT',
-              properties: { input: { type: 'STRING' }, output: { type: 'STRING' }, explanation: { type: 'STRING' } },
-              required: ['input', 'output', 'explanation'],
-            },
-          },
-          sampleTestCases: {
-            type: 'ARRAY', maxItems: 4,
-            items: { type: 'OBJECT', properties: { input: { type: 'STRING' }, expectedOutput: { type: 'STRING' } }, required: ['input', 'expectedOutput'] },
-          },
-        },
-        required: ['kind', 'category', 'title', 'question', 'resumeEvidence', 'timeLimitSeconds', 'evaluationFocus', 'options', 'correctOptionIndex', 'answerExplanation', 'starterCode', 'functionName', 'inputFormat', 'outputFormat', 'constraints', 'examples', 'sampleTestCases'],
-      },
-    },
-  },
-  required: ['questions'],
-};
+function questionSchemaForTrack(track) {
+  const properties = {
+    kind: { type: 'STRING', enum: [track] },
+    category: { type: 'STRING' },
+    question: { type: 'STRING' },
+    timeLimitSeconds: { type: 'INTEGER' },
+    evaluationFocus: { type: 'ARRAY', items: { type: 'STRING' } },
+  };
+  if (track === 'technical') {
+    properties.resumeEvidence = { type: 'STRING', description: 'An exact short quote from the supplied resume.' };
+  }
+  if (track === 'aptitude') {
+    properties.options = { type: 'ARRAY', items: { type: 'STRING' } };
+    properties.correctOptionIndex = { type: 'INTEGER' };
+    properties.answerExplanation = { type: 'STRING' };
+  }
+  if (track === 'coding') {
+    properties.title = { type: 'STRING' };
+    properties.starterCode = { type: 'STRING' };
+    properties.functionName = { type: 'STRING' };
+    properties.inputFormat = { type: 'STRING' };
+    properties.outputFormat = { type: 'STRING' };
+    properties.constraints = { type: 'ARRAY', items: { type: 'STRING' } };
+    properties.examples = {
+      type: 'ARRAY',
+      items: { type: 'OBJECT', properties: { input: { type: 'STRING' }, output: { type: 'STRING' }, explanation: { type: 'STRING' } }, required: ['input', 'output', 'explanation'] },
+    };
+    properties.sampleTestCases = {
+      type: 'ARRAY',
+      items: { type: 'OBJECT', properties: { input: { type: 'STRING' }, expectedOutput: { type: 'STRING' } }, required: ['input', 'expectedOutput'] },
+    };
+  }
+  return { type: 'OBJECT', properties: { questions: { type: 'ARRAY', items: { type: 'OBJECT', properties, required: Object.keys(properties) } } }, required: ['questions'] };
+}
 
 const EVALUATION_SCHEMA = {
   type: 'OBJECT',
@@ -107,25 +99,28 @@ async function generateQuestions({ role, difficulty, interviewType, track = 'tec
   const prompt = [
     `Create exactly ${count} questions for a ${difficulty} ${role} candidate. Selected track: ${track}. Every question must set kind to ${track}.`,
     'Difficulty calibration: Beginner tests fundamentals with clear constraints; Intermediate requires multi-step practical reasoning and common edge cases; Advanced expects optimized approaches, subtle edge cases, and tradeoffs. Match every question to the selected level.',
-    track === 'technical' ? 'TECHNICAL: Personalize every question using BOTH the target role and supplied resume. Test technical reasoning relevant to the role. Every resumeEvidence must be an exact 8–140 character quote copied from the resume. Never invent candidate experience. Ask about concrete resume evidence when count permits.' : '',
+    track === 'technical' ? `TECHNICAL: Build a balanced role-and-resume interview, not a quiz that merely repeats resume bullets. First identify core technical competencies expected for the selected target role, even when the resume does not explicitly list them. Across the session, include resume-project deep dives and role-specific engineering scenarios; each question must assess a relevant target-role competency and connect it to a real resume skill, project, or experience. At least one question must probe a role competency beyond simply asking the candidate to restate a resume bullet. Ask about design choices, implementation, tradeoffs, debugging, testing, data, APIs, or other competencies appropriate to the role. Keep every spoken question concise (one clear question, about 25–40 words); avoid long setup paragraphs. Do not ask the candidate to write code or implement a function in the technical track; coding problems belong only to the Coding track. Avoid awkwardly repeating “As a [role]” and do not imply accomplishments beyond the evidence. Every resumeEvidence must be an exact 8–140 character quote copied from the resume.` : '',
     track === 'hr' ? 'HR: Ask general, thoughtful behavioral questions about introduction, motivation, strengths, growth areas, teamwork, conflict, feedback, setbacks, and career goals. Do not test technical facts. Make questions relevant to the selected role and level, but do not require resume evidence; resumeEvidence must be empty.' : '',
     track === 'aptitude' ? 'APTITUDE: Every question must be a quantitative, logical, verbal, or pattern aptitude multiple-choice question with exactly four distinct, non-empty options and one correct answer. Set correctOptionIndex to that answer index (0–3) and give a concise answerExplanation showing the reasoning. Include at least two evaluationFocus criteria about answer-key correctness and the concept tested; candidates select an option and do not submit a written explanation. Check the arithmetic and answer key. No resume evidence and no code.' : '',
     track === 'coding' ? `CODING: Simulate a standard campus-placement/company screening round. Questions must be GENERAL data-structures-and-algorithms problems, independent of the candidate resume and target job domain. Rotate across common topics such as arrays, strings, hash maps, two pointers, sorting/searching, stacks/queues, linked lists, recursion, trees, and basic dynamic programming; choose topics appropriate for the selected difficulty. Do not make problems about role-specific frameworks, ML, mechanical engineering, or resume projects. Create polished LeetCode-style challenges. Return a short descriptive title and put only the problem statement in question. Return inputFormat and outputFormat as separate clear instructions. Return at least 3 precise constraints, including input bounds and value ranges. Return at least 3 examples; every example MUST have a concrete input, exact expected output, and a short explanation showing how the output follows. Never omit example outputs. The requested language is ${codeLanguage}. For JavaScript, provide a named function taking one parsed JSON input and returning the result. For Python and Java, provide a complete runnable stdin/stdout program (Python 3 script or Java Main class) that reads exactly the described input and prints the described output. In all languages provide working starter code with TODO guidance, not an empty function. Provide at least 3 machine-readable sampleTestCases whose input is the exact stdin text and whose expectedOutput is the exact stdout text for the requested language; these may be raw text for Java/Python and valid JSON strings for JavaScript. Tests must agree with visible examples. Include no aptitude options and no resume evidence. Assess algorithmic reasoning, edge cases, and problem solving.` : '',
-    'For unused track-specific fields return empty arrays/strings, empty title/formats, and correctOptionIndex -1. Questions should be clear, unambiguous, and suitable for the requested difficulty. Return exactly the requested number.',
+    'Return only fields required by the output schema. Questions should be clear, unambiguous, concise, and suitable for the requested difficulty. Return exactly the requested number.',
     `Interview format: ${interviewType}. For voice mode, make question wording natural when spoken aloud.`,
     ...(track === 'technical' ? [`Skill gaps from a prior analysis: ${skillGaps.join('; ') || 'No saved skill-gap analysis available.'}`] : []),
     `Selected target role: ${role}`,
     ...(track === 'technical' ? ['--- COMPLETE EXTRACTED RESUME TEXT ---', fullResumeText, '--- END RESUME TEXT ---'] : []),
   ].join('\n\n');
-  const result = await requestJson(prompt, QUESTION_SCHEMA, {
+  const result = await requestJson(prompt, questionSchemaForTrack(track), {
     // Coding requests need complete problem statements, constraints, examples,
     // starter code, and test cases, so allow more generation time and tokens.
     maxOutputTokens: ['coding', 'aptitude'].includes(track) ? 8192 : 5000,
     timeoutMs: track === 'coding' ? 90000 : track === 'aptitude' ? 60000 : 45000,
   });
+  if (result?.error) {
+    return { error: { provider: result.error.provider || 'Configured provider', statusCode: result.error.statusCode || null } };
+  }
   if (!result?.data?.questions || result.data.questions.length !== count) {
-    console.warn(`[Interview AI] ${result?.provider || 'Configured provider'} returned the wrong question structure or count for track=${track}.`);
-    return null;
+    console.warn(`[Interview AI] ${result?.provider || 'Configured provider'} returned ${result?.data?.questions?.length ?? 0} questions; expected ${count} for track=${track}.`);
+    return { error: { reason: 'invalid_count', provider: result?.provider || 'Configured provider' } };
   }
   const normalizedResume = normalizeEvidence(fullResumeText);
   const validationFailures = [];
@@ -202,7 +197,7 @@ async function generateQuestions({ role, difficulty, interviewType, track = 'tec
   });
   if (questions.some((question) => !question)) {
     console.warn(`[Interview AI] ${result.provider} generated questions that failed application validation for track=${track}; ${validationFailures.join('; ') || 'question validation failed'}; no questions were saved.`);
-    return null;
+    return { error: { reason: 'validation', provider: result.provider, details: validationFailures } };
   }
   return {
     provider: result.provider,
@@ -358,14 +353,18 @@ function evaluateAptitudeAnswerKey(session, answers) {
   const answeredCount = questionsFeedback.filter((item) => item.userAnswer !== 'No answer selected').length;
   const correctCount = questionsFeedback.filter((item) => item.answerCorrect).length;
   const overallScore = total ? Math.round((correctCount / total) * 100) : 0;
-  const missedIndexes = questionsFeedback.map((item, index) => item.answerCorrect ? -1 : index + 1).filter(Boolean);
+  // Keep zero-based indexes only for incorrect or unanswered questions.
+  // Boolean filtering is incorrect here because the old -1 sentinel is truthy.
+  const missedIndexes = questionsFeedback
+    .map((item, index) => item.answerCorrect ? null : index)
+    .filter((index) => index !== null);
   return {
     provider: 'Answer-key scoring',
     model: 'deterministic',
     overallScore,
     summary: `You answered ${correctCount} of ${total} questions correctly${answeredCount < total ? ` and left ${total - answeredCount} unanswered` : ''}. The score is calculated directly from the generated answer keys.`,
     positives: correctCount ? [`Answered ${correctCount} question${correctCount === 1 ? '' : 's'} correctly.`] : ['Completed the aptitude practice session.'],
-    improvementAreas: missedIndexes.slice(0, 5).map((index) => `Question ${index}: ${questionsFeedback[index - 1].scoreRationale}`),
+    improvementAreas: missedIndexes.slice(0, 5).map((index) => `Question ${index + 1}: ${questionsFeedback[index]?.scoreRationale || 'Review the question explanation and correct answer.'}`),
     nextSteps: missedIndexes.length
       ? ['Review the explanation for each missed question.', 'Practice similar aptitude questions, then retry at the same difficulty.']
       : ['Try the next difficulty level to keep building speed and accuracy.'],

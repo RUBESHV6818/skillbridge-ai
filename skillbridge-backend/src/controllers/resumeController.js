@@ -7,6 +7,14 @@ const PlatformSettings = require('../models/PlatformSettings');
 const { extractTextFromFile } = require('../services/pdfService');
 const { createNotification } = require('../services/notificationService');
 const { analyzeResumeIntelligence } = require('../services/aiResumeIntelligence');
+const {
+  getResumeStorageDir,
+  isSupabaseResumeReference,
+  isLocalResumePath,
+  storeResumeFile,
+  getStoredResumeBuffer,
+  deleteStoredResumeFile,
+} = require('../services/resumeStorage');
 
 // Curated tech skills vocabulary for intelligent extraction
 const SKILL_DICTIONARY = {
@@ -259,16 +267,18 @@ exports.downloadResume = async (req, res, next) => {
     const { id } = req.params;
     if (!mongoose.isValidObjectId(id)) return res.status(404).json({ message: 'Resume not found' });
 
-    const resume = await Resume.findOne({ _id: id, user: req.user._id }).select('filePath fileName');
+    const resume = await Resume.findOne({ _id: id, user: req.user._id }).select('filePath fileName fileType');
     if (!resume) return res.status(404).json({ message: 'Resume not found' });
 
-    const uploadRoot = path.resolve(__dirname, '../../uploads/resumes');
     const filePath = path.resolve(resume.filePath);
-    if (!filePath.startsWith(`${uploadRoot}${path.sep}`)) {
-      return res.status(404).json({ message: 'Resume file not found' });
-    }
-    await fs.promises.access(filePath, fs.constants.R_OK);
     const downloadName = path.basename(String(resume.fileName || 'resume').replace(/\\/g, '/'));
+    if (isSupabaseResumeReference(resume.filePath)) {
+      const contents = await getStoredResumeBuffer(resume.filePath);
+      res.type(resume.fileType || 'application/octet-stream');
+      return res.attachment(downloadName).send(contents);
+    }
+    if (!isLocalResumePath(filePath)) return res.status(404).json({ message: 'Resume file not found' });
+    await fs.promises.access(filePath, fs.constants.R_OK);
     return res.download(filePath, downloadName);
   } catch (err) {
     if (err.code === 'ENOENT' || err.code === 'EACCES') {
@@ -296,6 +306,14 @@ exports.uploadResume = async (req, res, next) => {
     }
     const extractedLength = (extractedText || '').length;
 
+    let storedFilePath;
+    try {
+      storedFilePath = await storeResumeFile(file, req.user._id);
+    } catch (storageError) {
+      await fs.promises.unlink(file.path).catch(() => {});
+      throw storageError;
+    }
+
     // Determine if this should be primary (first resume for user)
     const existingCount = await Resume.countDocuments({ user: req.user._id });
     const isPrimary = existingCount === 0;
@@ -306,7 +324,7 @@ exports.uploadResume = async (req, res, next) => {
       fileName: path.basename(String(file.originalname || 'resume').replace(/\\/g, '/')),
       fileSize: file.size,
       fileType: file.mimetype,
-      filePath: file.path,
+      filePath: storedFilePath,
       uploadedAt: new Date(),
       lastAnalysed: null,
       isPrimary,
@@ -321,8 +339,14 @@ exports.uploadResume = async (req, res, next) => {
     try {
       await resume.save();
     } catch (error) {
+      if (isSupabaseResumeReference(storedFilePath)) {
+        await deleteStoredResumeFile(storedFilePath).catch(() => {});
+      }
       await fs.promises.unlink(file.path).catch(() => {});
       throw error;
+    }
+    if (isSupabaseResumeReference(storedFilePath)) {
+      await fs.promises.unlink(file.path).catch(() => {});
     }
     await createNotification(req.user._id, {
       title: 'Resume uploaded and text extracted',
@@ -366,9 +390,12 @@ exports.deleteResume = async (req, res, next) => {
       return res.status(404).json({ message: 'Resume not found' });
     }
     await Resume.deleteOne({ _id: resume._id });
-    const uploadRoot = path.resolve(__dirname, '../../uploads/resumes');
     const filePath = path.resolve(resume.filePath);
-    if (filePath.startsWith(`${uploadRoot}${path.sep}`)) {
+    if (isSupabaseResumeReference(resume.filePath)) {
+      await deleteStoredResumeFile(resume.filePath).catch((error) => {
+        console.warn('Could not remove deleted resume from private storage:', error.message);
+      });
+    } else if (isLocalResumePath(filePath)) {
       await fs.promises.unlink(filePath).catch((error) => {
         if (error.code !== 'ENOENT') console.warn('Could not remove deleted resume file:', error.message);
       });

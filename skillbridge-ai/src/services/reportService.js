@@ -7,7 +7,7 @@ export const reportService = {
         {
           reportId: 'SB-DEMO',
           generatedAt: new Date().toLocaleString(),
-          institution: 'Chennai Institute of Technology',
+          institution: 'Not provided',
           placementSeasonYear: '2025–2026',
           department: 'Department of Computer Science and Engineering',
           student: {

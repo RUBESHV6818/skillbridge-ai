@@ -37,7 +37,7 @@ export const VerifyPage = () => {
         const data = await r.json();
         if (r.ok) {
           setStatus('success');
-          setMessage(data.message || 'Email verified successfully! You can now log in.');
+          setMessage('Your email is verified. An administrator must approve your account before you can sign in. We will notify you by email when a decision is made.');
           setTimeout(() => navigate('/login'), 2500);
         } else {
           setStatus('error');

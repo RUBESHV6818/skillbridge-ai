@@ -16,6 +16,7 @@ import { Eye, EyeOff, GraduationCap, Check, X, ArrowRight, CheckCircle2, Sparkle
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { colors } from '../../theme/theme';
+import { DEGREE_OPTIONS } from '../../constants/degrees';
 
 export const RegisterPage = () => {
   const { register } = useAuth();
@@ -25,9 +26,10 @@ export const RegisterPage = () => {
     role: 'student',
     name: '',
     email: '',
-    college: 'Chennai Institute of Technology',
+    college: '',
     department: 'Computer Science and Engineering',
-    batchYear: '2025',
+    degree: '',
+    batchYear: '2027',
     targetRole: '',
     password: '',
     confirmPassword: '',
@@ -70,15 +72,29 @@ export const RegisterPage = () => {
 
   const isEmailValid = Boolean(formData.email && /\S+@\S+\.\S+/.test(formData.email));
   const isNameValid = Boolean(formData.name.trim().length >= 3);
+  const isCollegeValid = Boolean(formData.college.trim().length >= 2);
 
   const isFormValid =
     isNameValid &&
     isEmailValid &&
+    isCollegeValid &&
     isPasswordStrong &&
     passwordsMatch &&
-    formData.department;
+    (formData.role !== 'student' || formData.department);
 
   const handleChange = (field) => (e) => {
+    if (field === 'role') {
+      const role = e.target.value;
+      setFormData((current) => ({
+        ...current,
+        role,
+        department: role === 'student' ? 'Computer Science and Engineering' : '',
+        degree: '',
+        batchYear: role === 'student' ? '2027' : '',
+        targetRole: '',
+      }));
+      return;
+    }
     setFormData({ ...formData, [field]: e.target.value });
   };
 
@@ -91,6 +107,7 @@ export const RegisterPage = () => {
     setTouched({
       name: true,
       email: true,
+      college: true,
       password: true,
       confirmPassword: true,
     });
@@ -294,26 +311,53 @@ export const RegisterPage = () => {
                 />
               </Grid>
 
-              {/* Department */}
-              <Grid item xs={12} sm={8}>
-                <Typography component="label" htmlFor="register-department" variant="body2" sx={{ display: 'block', fontWeight: 600, mb: 0.5, fontSize: '0.8125rem' }}>
-                  Branch / Department
+              {/* College / Institution */}
+              <Grid item xs={12}>
+                <Typography component="label" htmlFor="register-college" variant="body2" sx={{ display: 'block', fontWeight: 600, mb: 0.5, fontSize: '0.8125rem' }}>
+                  College / Institution
                 </Typography>
                 <TextField
-                  id="register-department"
-                  select
+                  id="register-college"
                   fullWidth
-                  value={formData.department}
-                  onChange={handleChange('department')}
-                >
-                  {departments.map((dept) => (
-                    <MenuItem key={dept} value={dept}>
-                      {dept}
-                    </MenuItem>
-                  ))}
-                </TextField>
+                  required
+                  inputProps={{ maxLength: 160 }}
+                  placeholder="Enter your college or institution name"
+                  value={formData.college}
+                  onChange={handleChange('college')}
+                  onBlur={handleBlur('college')}
+                  error={touched.college && !isCollegeValid}
+                  helperText={touched.college && !isCollegeValid ? 'Enter your actual college or institution name' : ''}
+                />
               </Grid>
 
+              {/* Student branch or staff department */}
+              <Grid item xs={12} sm={formData.role === 'student' ? 8 : 12}>
+                <Typography component="label" htmlFor="register-department" variant="body2" sx={{ display: 'block', fontWeight: 600, mb: 0.5, fontSize: '0.8125rem' }}>
+                  {formData.role === 'student' ? 'Branch / Department' : 'Department / Organization (optional)'}
+                </Typography>
+                {formData.role === 'student' ? (
+                  <TextField
+                    id="register-department"
+                    select
+                    fullWidth
+                    value={formData.department}
+                    onChange={handleChange('department')}
+                  >
+                    {departments.map((dept) => <MenuItem key={dept} value={dept}>{dept}</MenuItem>)}
+                  </TextField>
+                ) : (
+                  <TextField
+                    id="register-department"
+                    fullWidth
+                    inputProps={{ maxLength: 120 }}
+                    placeholder="e.g. Placement Cell or Software Engineering"
+                    value={formData.department}
+                    onChange={handleChange('department')}
+                  />
+                )}
+              </Grid>
+
+              {formData.role === 'student' && <>
               {/* Batch Year */}
               <Grid item xs={12} sm={4}>
                 <Typography component="label" htmlFor="register-batch" variant="body2" sx={{ display: 'block', fontWeight: 600, mb: 0.5, fontSize: '0.8125rem' }}>
@@ -326,10 +370,35 @@ export const RegisterPage = () => {
                   value={formData.batchYear}
                   onChange={handleChange('batchYear')}
                 >
-                  <MenuItem value="2024">2024 (Graduated)</MenuItem>
-                  <MenuItem value="2025">2025 (Final Year)</MenuItem>
-                  <MenuItem value="2026">2026 (Third Year)</MenuItem>
-                  <MenuItem value="2027">2027 (Second Year)</MenuItem>
+                  <MenuItem value="2024">2024</MenuItem>
+                  <MenuItem value="2025">2025</MenuItem>
+                  <MenuItem value="2026">2026</MenuItem>
+                  <MenuItem value="2027">2027</MenuItem>
+                  <MenuItem value="2028">2028</MenuItem>
+                  <MenuItem value="2029">2029</MenuItem>
+                </TextField>
+              </Grid>
+
+              {/* Degree */}
+              <Grid item xs={12}>
+                <Typography component="label" htmlFor="register-degree" variant="body2" sx={{ display: 'block', fontWeight: 600, mb: 0.5, fontSize: '0.8125rem' }}>
+                  Degree / Qualification
+                </Typography>
+                <TextField
+                  id="register-degree"
+                  select
+                  fullWidth
+                  value={formData.degree}
+                  onChange={handleChange('degree')}
+                  SelectProps={{
+                    displayEmpty: true,
+                    renderValue: (selected) => selected || 'Select your degree (optional)',
+                  }}
+                >
+                  <MenuItem value="">Select your degree (optional)</MenuItem>
+                  {DEGREE_OPTIONS.map((degree) => (
+                    <MenuItem key={degree} value={degree}>{degree}</MenuItem>
+                  ))}
                 </TextField>
               </Grid>
 
@@ -344,6 +413,10 @@ export const RegisterPage = () => {
                   fullWidth
                   value={formData.targetRole}
                   onChange={handleChange('targetRole')}
+                  SelectProps={{
+                    displayEmpty: true,
+                    renderValue: (selected) => selected || 'I haven’t chosen a target role yet',
+                  }}
                 >
                   <MenuItem value="">I haven’t chosen a target role yet</MenuItem>
                   {targetRoles.map((roleOption) => (
@@ -353,6 +426,7 @@ export const RegisterPage = () => {
                   ))}
                 </TextField>
               </Grid>
+              </>}
 
               {/* Password */}
               <Grid item xs={12} sm={6}>

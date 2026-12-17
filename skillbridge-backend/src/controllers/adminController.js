@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 const User = require('../models/User');
 const PlatformSettings = require('../models/PlatformSettings');
-const { getEmailDeliveryStatus } = require('../services/emailService');
+const { getEmailDeliveryStatus, sendAccountApprovalEmail } = require('../services/emailService');
 const { getAIConfig } = require('../services/aiProvider');
 
 const ROLES = ['student', 'coordinator', 'mentor', 'admin'];
@@ -45,17 +45,50 @@ function settingsResponse(settings) {
 
 exports.getUsers = async (req, res, next) => {
   try {
-    const users = await User.find().select('name email role status department college createdAt lastLoginAt').sort({ createdAt: -1 }).limit(5000);
-    res.json(users.map((user) => ({
-      id: user._id.toString(),
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      status: user.status || 'active',
-      department: [user.college, user.department].filter(Boolean).join(' · ') || 'Not set',
-      registeredAt: user.createdAt ? user.createdAt.toISOString().slice(0, 10) : '—',
-      lastLogin: user.lastLoginAt ? relativeTime(user.lastLoginAt) : 'Not recorded',
-    })));
+    const [users, settings] = await Promise.all([
+      User.find().select('name email role status approvalStatus verified department college createdAt lastLoginAt').sort({ createdAt: -1 }).limit(5000),
+      PlatformSettings.findOne({ key: 'global' }).select('institutionName'),
+    ]);
+    const institutionName = settings?.institutionName?.trim() || '';
+    res.json(users.map((user) => {
+      // Older registrations inherited this application default. Use the
+      // administrator-configured institution until the user enters their own.
+      const hasLegacyCollegeDefault = user.college === 'Chennai Institute of Technology';
+      const college = hasLegacyCollegeDefault ? institutionName : user.college || institutionName;
+      return {
+        id: user._id.toString(),
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        status: user.status || 'active',
+        approvalStatus: user.approvalStatus || 'approved',
+        verified: Boolean(user.verified),
+        department: [college, hasLegacyCollegeDefault ? '' : user.department].filter(Boolean).join(' · ') || 'Not set',
+        registeredAt: user.createdAt ? user.createdAt.toISOString().slice(0, 10) : '—',
+        lastLogin: user.lastLoginAt ? relativeTime(user.lastLoginAt) : 'Not recorded',
+      };
+    }));
+  } catch (err) { next(err); }
+};
+
+exports.setAccountApproval = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { approvalStatus } = req.body || {};
+    if (!mongoose.isValidObjectId(id)) return res.status(400).json({ message: 'Invalid user ID.' });
+    if (!['approved', 'rejected'].includes(approvalStatus)) return res.status(400).json({ message: 'Choose approved or rejected.' });
+    const user = await User.findById(id);
+    if (!user) return res.status(404).json({ message: 'User not found.' });
+    if (user.role === 'admin') return res.status(400).json({ message: 'Administrator approval is managed through secure provisioning.' });
+    if (approvalStatus === 'approved' && !user.verified) return res.status(400).json({ message: 'The user must verify their email before approval.' });
+    user.approvalStatus = approvalStatus;
+    await user.save();
+    try {
+      await sendAccountApprovalEmail(user.email, user.name, approvalStatus);
+    } catch (mailErr) {
+      console.error(`[Admin] Account decision email failed: ${mailErr.code || mailErr.message}`);
+    }
+    res.json({ success: true, id: user._id.toString(), approvalStatus: user.approvalStatus, verified: user.verified });
   } catch (err) { next(err); }
 };
 
@@ -64,7 +97,7 @@ exports.updateUserRole = async (req, res, next) => {
     const { id } = req.params;
     const { role } = req.body;
     if (!mongoose.isValidObjectId(id)) return res.status(400).json({ message: 'Invalid user ID.' });
-    if (!ROLES.includes(role)) return res.status(400).json({ message: 'Choose a valid account role.' });
+    if (!ROLES.includes(role) || role === 'admin') return res.status(400).json({ message: 'Administrators can only be provisioned through secure server configuration.' });
     if (id === req.user._id.toString()) return res.status(400).json({ message: 'You cannot change your own role.' });
     const user = await User.findById(id);
     if (!user) return res.status(404).json({ message: 'User not found.' });

@@ -21,6 +21,9 @@ exports.authenticate = async (req, res, next) => {
     if (!user.verified) {
       return res.status(403).json({ message: 'Email not verified' });
     }
+    if (user.role !== 'admin' && user.approvalStatus !== 'approved') {
+      return res.status(403).json({ message: 'This account is awaiting administrator approval.' });
+    }
     if (user.status === 'suspended') {
       return res.status(403).json({ message: 'This account has been suspended. Contact your platform administrator.' });
     }

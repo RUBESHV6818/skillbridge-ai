@@ -1,0 +1,8 @@
+{
+  "installCommand": "npm ci --prefix skillbridge-frontend",
+  "buildCommand": "npm run build --prefix skillbridge-frontend",
+  "outputDirectory": "skillbridge-frontend/dist",
+  "rewrites": [
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}

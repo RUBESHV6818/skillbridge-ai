@@ -1,5 +1,11 @@
 const nodemailer = require('nodemailer');
 
+function readResendConfig() {
+  const apiKey = String(process.env.RESEND_API_KEY || '').trim();
+  const from = String(process.env.EMAIL_FROM || '').trim();
+  return { configured: Boolean(apiKey && from), apiKey, from };
+}
+
 function readSmtpConfig() {
   const host = String(process.env.EMAIL_HOST || '').trim();
   const portText = String(process.env.EMAIL_PORT || '').trim();
@@ -39,6 +45,7 @@ function readSmtpConfig() {
 }
 
 const smtp = readSmtpConfig();
+const resend = readResendConfig();
 let connectionState = smtp.transporter ? 'checking' : smtp.error ? 'misconfigured' : 'not_configured';
 
 function getPublicAppUrl(path) {
@@ -70,8 +77,9 @@ function getPublicAppUrl(path) {
 }
 
 function getEmailDeliveryStatus() {
-  if (smtp.error) return { mode: 'unavailable', state: 'misconfigured' };
   if (smtp.transporter) return { mode: 'smtp', state: connectionState };
+  if (resend.configured) return { mode: 'resend', state: 'configured' };
+  if (smtp.error) return { mode: 'unavailable', state: 'misconfigured' };
   if (process.env.NODE_ENV !== 'production' && process.env.EMAIL_DEV_MODE !== 'false') {
     return { mode: 'console', state: 'development' };
   }
@@ -79,6 +87,10 @@ function getEmailDeliveryStatus() {
 }
 
 async function verifyEmailTransport() {
+  if (resend.configured && !smtp.transporter) {
+    console.info('[Email Service] Resend API configured.');
+    return getEmailDeliveryStatus();
+  }
   if (!smtp.transporter) {
     const status = getEmailDeliveryStatus();
     console.info(`[Email Service] Delivery mode: ${status.mode}${smtp.error ? ` (${smtp.error})` : ''}.`);
@@ -101,16 +113,45 @@ function consoleFallbackAllowed() {
 }
 
 async function deliverEmail(message) {
-  if (smtp.error) {
+  if (smtp.error && !resend.configured) {
     const error = new Error(smtp.error);
     error.code = 'EMAIL_CONFIGURATION_INVALID';
     error.statusCode = 503;
     throw error;
   }
 
+  if (!smtp.transporter && resend.configured) {
+    try {
+      const response = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${resend.apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: resend.from,
+          to: [message.to],
+          subject: message.subject,
+          html: message.html,
+          text: message.text,
+        }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(`Resend rejected the message (HTTP ${response.status}).`);
+      console.info(`[Email Service] Email accepted by Resend (message ${result.id || 'queued'}).`);
+      return { mode: 'resend', messageId: result.id || null };
+    } catch (cause) {
+      console.error(`[Email Service] Resend send failed: ${cause.message}`);
+      const error = new Error('The email could not be sent. Check the Resend API key and verified sender domain.');
+      error.code = 'EMAIL_DELIVERY_FAILED';
+      error.statusCode = 503;
+      throw error;
+    }
+  }
+
   if (!smtp.transporter) {
     if (!consoleFallbackAllowed()) {
-      const error = new Error('Email delivery is not configured. Set the SMTP environment variables in the backend.');
+      const error = new Error('Email delivery is not configured. Set Resend or SMTP credentials in the backend.');
       error.code = 'EMAIL_NOT_CONFIGURED';
       error.statusCode = 503;
       throw error;
@@ -150,6 +191,34 @@ async function sendVerificationEmail(email, token) {
   });
 }
 
+async function sendAdminRegistrationNotification(adminEmail, user) {
+  const url = getPublicAppUrl('/admin/users');
+  const name = escapeHtml(user.name || 'New user');
+  const email = escapeHtml(user.email || '');
+  const role = escapeHtml(user.role || 'student');
+  return deliverEmail({
+    to: adminEmail,
+    subject: 'SkillBridge account awaiting review',
+    text: `A new ${user.role} account was registered and requires administrator approval.\nName: ${user.name}\nEmail: ${user.email}\n\nReview accounts: ${url}`,
+    html: `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#242338"><h2>Account awaiting administrator review</h2><p>A new SkillBridge account has registered and requires your approval after email verification.</p><p><strong>Name:</strong> ${name}<br><strong>Email:</strong> ${email}<br><strong>Requested role:</strong> ${role}</p><p><a href="${url}" style="display:inline-block;background:#5146ad;color:#fff;padding:12px 18px;border-radius:6px;text-decoration:none">Review account</a></p></div>`,
+  });
+}
+
+async function sendAccountApprovalEmail(email, name, approvalStatus) {
+  const approved = approvalStatus === 'approved';
+  const safeName = escapeHtml(name || 'there');
+  const url = getPublicAppUrl('/login');
+  const message = approved
+    ? 'Your email and account have been approved. You can now sign in to SkillBridge.'
+    : 'Your SkillBridge account registration was not approved. Contact the platform administrator if you believe this was a mistake.';
+  return deliverEmail({
+    to: email,
+    subject: approved ? 'Your SkillBridge account is approved' : 'Update about your SkillBridge registration',
+    text: `Hi ${name || 'there'},\n\n${message}${approved ? `\n\nSign in: ${url}` : ''}`,
+    html: `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#242338"><h2>${approved ? 'Your account is approved' : 'Registration update'}</h2><p>Hi ${safeName},</p><p>${message}</p>${approved ? `<p><a href="${url}" style="display:inline-block;background:#5146ad;color:#fff;padding:12px 18px;border-radius:6px;text-decoration:none">Sign in</a></p>` : ''}</div>`,
+  });
+}
+
 async function sendPasswordResetEmail(email, token) {
   const query = new URLSearchParams({ token, email });
   const url = getPublicAppUrl(`/reset-password?${query.toString()}`);
@@ -186,6 +255,8 @@ function escapeHtml(value) {
 
 module.exports = {
   sendVerificationEmail,
+  sendAdminRegistrationNotification,
+  sendAccountApprovalEmail,
   sendPasswordResetEmail,
   sendRoadmapReminderEmail,
   getEmailDeliveryStatus,

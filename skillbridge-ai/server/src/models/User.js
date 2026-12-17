@@ -46,7 +46,7 @@ const userSchema = new mongoose.Schema(
     },
     college: {
       type: String,
-      default: 'Chennai Institute of Technology',
+      default: '',
     },
     batchYear: {
       type: Number,

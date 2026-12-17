@@ -4,6 +4,66 @@ const Resume = require('../models/Resume');
 const { buildSkillGapData } = require('./skillGapController');
 
 const resource = (title, url) => ({ title, url });
+const learningResources = [
+  [/typescript/i, resource('TypeScript Handbook', 'https://www.typescriptlang.org/docs/handbook/intro.html')],
+  [/jest/i, resource('Jest Documentation', 'https://jestjs.io/docs/getting-started')],
+  [/testing|unit test|test library/i, resource('Testing Library Documentation', 'https://testing-library.com/docs/')],
+  [/redux|state management/i, resource('Redux Toolkit Documentation', 'https://redux-toolkit.js.org/introduction/getting-started')],
+  [/graphql/i, resource('GraphQL Documentation', 'https://graphql.org/learn/')],
+  [/pytorch/i, resource('PyTorch Tutorials', 'https://pytorch.org/tutorials/')],
+  [/tensorflow/i, resource('TensorFlow Tutorials', 'https://www.tensorflow.org/tutorials')],
+  [/scikit.?learn|machine learning|ml model|model training|data preprocessing|pandas|numpy/i, resource('Scikit-learn Getting Started', 'https://scikit-learn.org/stable/getting_started.html')],
+  [/python/i, resource('Python Tutorial', 'https://docs.python.org/3/tutorial/')],
+  [/redis|cach/i, resource('Redis Documentation', 'https://redis.io/docs/latest/')],
+  [/sql|postgres|relational database|query plan|indexing|transaction/i, resource('PostgreSQL Documentation', 'https://www.postgresql.org/docs/current/tutorial.html')],
+  [/rate limit|api security/i, resource('Express Rate Limit Documentation', 'https://express-rate-limit.mintlify.app/')],
+  [/github actions|ci\/cd|continuous integration/i, resource('GitHub Actions for Node.js', 'https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-nodejs')],
+  [/docker|container/i, resource('Docker Compose Quickstart', 'https://docs.docker.com/compose/gettingstarted/')],
+  [/cloud|aws|azure|gcp|deployment/i, resource('AWS Getting Started', 'https://docs.aws.amazon.com/whitepapers/latest/aws-overview/welcome.html')],
+  [/data structure|algorithm|dsa/i, resource('VisuAlgo Learning Tools', 'https://visualgo.net/en')],
+  [/react|frontend|user interface/i, resource('React Learn', 'https://react.dev/learn')],
+  [/node\.js|nodejs|express|backend|rest api/i, resource('Node.js Learn', 'https://nodejs.org/en/learn')],
+  [/system design|architecture|scalab/i, resource('System Design Primer', 'https://github.com/donnemartin/system-design-primer')],
+];
+
+function resolveTaskResource(task) {
+  const rawUrl = String(task.resourceUrl || '').trim();
+  let appPath = rawUrl.startsWith('/') ? rawUrl : '';
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//i.test(rawUrl)) {
+    try {
+      const parsed = new URL(rawUrl);
+      appPath = parsed.pathname;
+    } catch { /* Leave invalid URLs to the fallback below. */ }
+  }
+
+  const text = `${task.text || ''} ${task.resourceTitle || ''}`;
+  // Older personalized roadmaps linked their learning task back to the analyzer.
+  // Replace that link with a matching learning reference when one is known.
+  if (appPath === '/skill-gap' || !rawUrl || rawUrl === '#') {
+    const match = learningResources.find(([pattern]) => pattern.test(text));
+    if (match) return match[1];
+  }
+
+  if (appPath) {
+    const titles = {
+      '/skill-gap': 'Open Skill Gap Analyzer',
+      '/resume-intelligence': 'Open Resume Intelligence',
+      '/mock-interview': 'Start Mock Interview',
+      '/career-report': 'Open Career Report',
+    };
+    return { title: titles[appPath] || 'Open in SkillBridge', url: appPath };
+  }
+
+  try {
+    const parsed = new URL(rawUrl);
+    if (['http:', 'https:'].includes(parsed.protocol)) {
+      return { title: task.resourceTitle || 'Learning resource', url: parsed.toString() };
+    }
+  } catch { /* Do not render malformed or unsafe resource links. */ }
+
+  return { title: '', url: '' };
+}
+
 const plans = {
   fullstack: {
     targetRole: 'Full Stack Engineer',
@@ -231,8 +291,7 @@ function toResponse(roadmap) {
       text: task.text,
       completed: task.completed,
       duration: task.duration,
-      resourceTitle: task.resourceTitle,
-      resourceUrl: task.resourceUrl,
+      ...resolveTaskResource(task),
     })),
   }));
   const tasks = weeks.flatMap((week) => week.tasks);

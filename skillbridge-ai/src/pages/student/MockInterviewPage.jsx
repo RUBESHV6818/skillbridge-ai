@@ -416,7 +416,7 @@ export const MockInterviewPage = () => {
                 Configure Interview Session
               </Typography>
               <Typography variant="body2" sx={{ color: colors.inkSecondary, mb: 3, fontSize: '0.84375rem' }}>
-                Choose a track and difficulty. The configured AI provider creates questions for that format; the technical track is additionally grounded in the exact resume you select. The interview pauses if valid questions cannot be created.
+                Choose a track and difficulty. Technical questions connect your selected resume to the core skills expected for your target role. The interview pauses if valid questions cannot be created.
               </Typography>
 
               <Grid container spacing={2.5}>
@@ -483,7 +483,7 @@ export const MockInterviewPage = () => {
                     Resume for Personalized Questions
                   </Typography>
                   <TextField select fullWidth size="small" value={selectedResumeId} onChange={(e) => setSelectedResumeId(e.target.value)} disabled={resumeLoading || resumeOptions.length === 0}
-                    helperText={resumeLoading ? 'Loading your uploaded resumes…' : 'The AI provider will use this resume and your target role to build technical questions.'}>
+                    helperText={resumeLoading ? 'Loading your uploaded resumes…' : 'Questions connect evidence from this resume to technical skills expected for your target role.'}>
                     {resumeOptions.map((resume) => {
                       const id = String(resume.id || resume._id);
                       return <MenuItem key={id} value={id}>{resume.fileName}{resume.isPrimary ? ' · Primary' : ''}</MenuItem>;
@@ -594,7 +594,7 @@ export const MockInterviewPage = () => {
                   {config.track === 'aptitude' ? 'Answer AI-generated multiple-choice questions. Your selected answers are checked against the hidden answer key and reviewed with reasoning feedback.'
                     : config.track === 'coding' ? 'Solve general data-structures-and-algorithms screening problems, run sample cases in your selected language, and submit your solution for AI feedback on correctness, algorithm choices, and edge cases.'
                       : config.track === 'hr' ? 'Practice general behavioral and motivation questions for your selected role. In voice mode, the interviewer speaks and can ask an adaptive follow-up based on your answer.'
-                        : 'AI builds each technical question from your selected target role and exact resume. In voice mode, the interviewer can ask an adaptive follow-up based on your answer.'}
+                : 'Technical questions connect evidence from your selected resume to core skills expected for your target role. In voice mode, the interviewer can ask an adaptive follow-up based on your answer.'}
                 </Typography>
 
                 <Typography variant="caption" sx={{ color: colors.inkTertiary, lineHeight: 1.5, display: 'block' }}>
@@ -769,7 +769,7 @@ export const MockInterviewPage = () => {
             sx={{
               fontFamily: "'Playfair Display', Georgia, serif",
               fontWeight: 700,
-              fontSize: { xs: '1.2rem', sm: '1.4rem' },
+              fontSize: { xs: '1.05rem', sm: '1.2rem' },
               color: colors.ink,
               lineHeight: 1.4,
               mb: 1.5,
@@ -786,7 +786,7 @@ export const MockInterviewPage = () => {
           {!followUpTurn && currentQ?.resumeEvidence && (
             <Box sx={{ mt: 1.5, p: 1.5, borderRadius: 1.5, backgroundColor: colors.surfaceSubtle, border: `1px solid ${colors.borderLight}` }}>
               <Typography variant="caption" sx={{ color: colors.inkSecondary, display: 'block', mb: 0.25 }}>
-                Resume detail AI used to shape this question
+                Resume evidence connected to your target role
               </Typography>
               <Typography variant="body2" sx={{ color: colors.ink, fontSize: '0.8125rem' }}>
                 “{currentQ.resumeEvidence}”
