@@ -4,15 +4,15 @@ const path = require('path');
 const fs = require('fs');
 const { getResumeStorageDir } = require('../services/resumeStorage');
 
-// Ensure upload directory exists
-const uploadDir = getResumeStorageDir();
-if (!fs.existsSync(uploadDir)) {
-  fs.mkdirSync(uploadDir, { recursive: true });
-}
-
 const storage = multer.diskStorage({
   destination: function (req, file, cb) {
-    cb(null, uploadDir);
+    const uploadDir = getResumeStorageDir();
+    try {
+      fs.mkdirSync(uploadDir, { recursive: true });
+      cb(null, uploadDir);
+    } catch (error) {
+      cb(error);
+    }
   },
   filename: function (req, file, cb) {
     // Sanitize filename and make it unique

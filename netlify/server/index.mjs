@@ -1,9 +1,7 @@
-process.env.RESUME_STORAGE_DIR ||= '/tmp/skillbridge-resumes';
+import app from '../../skillbridge-backend/src/app.js';
+import database from '../../skillbridge-backend/src/services/database.js';
 
-const [{ default: app }, { default: database }] = await Promise.all([
-  import('../../skillbridge-backend/src/app.js'),
-  import('../../skillbridge-backend/src/services/database.js'),
-]);
+process.env.RESUME_STORAGE_DIR ||= '/tmp/skillbridge-resumes';
 await database.connectToDatabase();
 
 export const config = {
