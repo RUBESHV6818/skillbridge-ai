@@ -1,42 +1,65 @@
-# Free-tier deployment guide
+# Deploy SkillBridge on Netlify
 
-This setup targets a personal/demo deployment: Vercel serves the React app, Render runs the API, MongoDB Atlas stores app data, and a private Supabase Storage bucket stores resumes.
+This repository deploys the React frontend and Express API from one Netlify site. Netlify serves the frontend from its CDN, runs the existing Express app with Netlify Server, and runs roadmap reminders as a scheduled function. MongoDB, private resume storage, AI, and email still use their respective service providers.
 
-## Before connecting GitHub
+## 1. Prepare the external services
 
-1. Push the repository to GitHub after reviewing all current changes. Do not commit `.env` files or provider keys.
-2. Create a MongoDB Atlas database and a database user. Add network access for Render using the current outbound ranges for the selected Render region, or use a broader allow rule only if necessary for this demo. Copy the connection string and replace its password placeholder.
-3. Create a Supabase project and a **private** Storage bucket named `resume-files`. Copy the project URL and service-role key from Supabase settings. The service-role key is a backend secret; never put it in Vercel or frontend code.
-4. Create an API key with your AI provider. For the current Render Blueprint, use a Groq key.
-5. For verification and password-reset emails, create a Resend account and authorize a sender domain. A domain's DNS records must be verified to send to arbitrary users. If you do not own a domain, deploy without email temporarily or use a sender permitted by the provider for testing.
+Before connecting the repository, have these ready:
 
-## Deploy the API on Render
+- A MongoDB Atlas database and database user. Copy the connection string; replace the password placeholder and URL-encode special characters in the password.
+- A private Supabase Storage bucket named `resume-files`. Copy the project URL and service-role key. Keep the service-role key in Netlify's runtime environment variables only.
+- A Groq API key (or configure Gemini instead).
+- A Resend API key and an `EMAIL_FROM` sender address authorized by Resend. Verification and password-reset emails need a sender that Resend permits.
+- The administrator email and a unique password at least 12 characters long.
 
-1. Sign in to Render, choose **New → Blueprint**, and connect the SkillBridge GitHub repository. Render detects the root `render.yaml`.
-2. Choose the free plan. When prompted, enter `MONGODB_URI`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GROQ_API_KEY`, `RESEND_API_KEY`, and `EMAIL_FROM`.
-3. Render generates `JWT_SECRET`. Do not replace it with a short or reused password.
-4. Finish creating the service and wait for `/health/ready` to report `ready`. Copy the API address, for example `https://skillbridge-api.onrender.com`.
+## 2. Import the GitHub repository into Netlify
 
-## Deploy the frontend on Vercel
+1. Push the deployment changes to the GitHub `main` branch.
+2. In Netlify, choose **Add new project → Import an existing project**, connect GitHub, and select `skillbridge-ai`.
+3. Keep the repository root as the base directory. Netlify reads `netlify.toml`, builds both package folders, publishes `skillbridge-frontend/dist`, and detects the Netlify Server and scheduled function.
+4. Select the **Free** plan. Netlify Server is currently in Early Access and consumes usage credits; the Free plan has a monthly hard limit, after which projects pause until the next cycle. Review eligibility and current usage in your Netlify account before relying on it.
 
-1. Sign in to Vercel and import the same GitHub repository. Keep the project root at the repository root so the shared `skillbridge-ai` source is included.
-2. Vercel reads `vercel.json`. Add the environment variable `VITE_API_URL` with the Render API origin, for example `https://skillbridge-api.onrender.com` (no `/api` suffix is required).
-3. Deploy and copy the Vercel site origin, for example `https://skillbridge-ai.vercel.app`.
+The first deployment gives the site its `https://<site-name>.netlify.app` address. Copy that exact origin (without a trailing slash).
 
-## Connect the two deployed services
+## 3. Add runtime environment variables
 
-1. In the Render service environment, set both `APP_BASE_URL` and `CORS_ORIGINS` to the exact Vercel origin, with no trailing slash. Example: `https://skillbridge-ai.vercel.app`.
-2. Save the changes and redeploy the Render service.
-3. Open the Vercel site, register with a test account, verify the email, upload a text-based PDF/DOCX, and check that its download works after the backend restarts. Then exercise resume analysis, an interview, roadmap updates, and the placement tracker.
+In **Project configuration → Environment variables**, add these for the **Functions** scope (Netlify Server reads the same runtime environment):
 
-## Free-plan limitations
+```text
+NODE_ENV=production
+JWT_SECRET=<random secret with at least 32 characters>
+MONGODB_URI=<Atlas connection string>
+CORS_ORIGINS=https://<site-name>.netlify.app
+APP_BASE_URL=https://<site-name>.netlify.app
+ADMIN_NAME=SkillBridge Administrator
+ADMIN_EMAIL=<administrator inbox>
+ADMIN_PASSWORD=<unique password, at least 12 characters>
+AI_PROVIDER=groq
+GROQ_API_KEY=<Groq key>
+GROQ_MODEL=openai/gpt-oss-120b
+SUPABASE_URL=<Supabase project URL>
+SUPABASE_SERVICE_ROLE_KEY=<Supabase service-role key>
+SUPABASE_RESUME_BUCKET=resume-files
+RESEND_API_KEY=<Resend key>
+EMAIL_FROM=<authorized sender address>
+PISTON_API_URL=https://emkc.org/api/v2/piston
+ROADMAP_REMINDER_TIMEZONE=Asia/Kolkata
+```
 
-- Render free services sleep after inactivity, so the first API request may take about a minute to wake up. Their local files disappear on restart, which is why resume storage uses Supabase.
-- Supabase free storage currently includes 1 GB and 10 GB monthly storage bandwidth. Keep the bucket private and remove old resumes when appropriate.
-- Vercel Hobby is free for personal/non-commercial projects. Provider limits and terms can change; check each dashboard before relying on this for a public production service.
-- Render blocks outbound SMTP ports on free services. This project uses Resend's HTTPS API for hosted email. Real inbox delivery requires an authorized sender domain; if you do not have one, account verification/reset email will not work for arbitrary recipients.
-- The public Piston runner is a shared external dependency for coding interviews. It may impose its own availability and usage limits.
+If using Gemini, set `AI_PROVIDER=gemini` and `GEMINI_API_KEY`, and remove the Groq-only variables. Never add secret keys to `netlify.toml`, Vite variables, or frontend source. After saving the variables, trigger a new deploy.
 
-## Secrets checklist
+## 4. Verify the deployment
 
-Keep `JWT_SECRET`, `MONGODB_URI`, `GROQ_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, and SMTP credentials (if used) only in Render's environment settings. Only `VITE_API_URL` belongs in Vercel; frontend variables are visible to website users after build.
+1. Open `https://<site-name>.netlify.app/health/ready`; it should report `ready` and `database: connected`.
+2. Register a test account, confirm the verification email, and sign in after administrator approval.
+3. Upload a text-based PDF or DOCX and confirm it can still be downloaded after a new deploy. Scanned-document OCR is not supported.
+4. Exercise resume review, a mock interview, roadmap updates, and the application tracker. Check Netlify Server and Function logs if a request fails.
+5. In MongoDB Atlas, allow the Netlify Server's outbound connections. Netlify Free does not promise a fixed egress address, so use the narrowest network rule available to your account and use a dedicated least-privilege database user.
+
+## Netlify Free-plan notes
+
+- Netlify Server is in Early Access, requires Node.js 24+, and scales to zero after a few idle minutes. The first request can need a cold start. Free/Personal plans run one server instance at a time.
+- The Free plan has 300 monthly credits with a hard limit. Server time and builds consume credits; projects pause when the limit is reached. Review the Netlify billing dashboard.
+- Scheduled Functions use UTC. The roadmap reminder runs Mondays at 03:30 UTC, which is 09:00 in Asia/Kolkata.
+- Uploaded resumes are written temporarily under `/tmp` and persisted in the private Supabase bucket; Netlify's temporary disk is not durable.
+- The public Piston code runner is a shared external dependency and may impose availability or usage limits.

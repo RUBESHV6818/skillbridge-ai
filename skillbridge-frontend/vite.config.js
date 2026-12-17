@@ -4,12 +4,9 @@ import { fileURLToPath } from 'node:url';
 
 const repositoryRoot = fileURLToPath(new URL('..', import.meta.url));
 
-export default defineConfig(({ command, mode }) => {
+export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const apiUrl = String(env.VITE_API_URL || '').trim();
-  if (command === 'build' && !apiUrl) {
-    throw new Error('Set VITE_API_URL to the deployed SkillBridge API before creating a production build.');
-  }
 
   return {
     plugins: [react()],

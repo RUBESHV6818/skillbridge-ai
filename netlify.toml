@@ -1,0 +1,88 @@
+[build]
+  command = "npm ci --prefix skillbridge-backend && npm ci --prefix skillbridge-frontend && npm run build --prefix skillbridge-frontend"
+  publish = "skillbridge-frontend/dist"
+
+[build.environment]
+  NODE_VERSION = "24"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
+# React Router pages must return the static entry point on direct navigation.
+[[redirects]]
+  from = "/login"
+  to = "/index.html"
+  status = 200
+[[redirects]]
+  from = "/register"
+  to = "/index.html"
+  status = 200
+[[redirects]]
+  from = "/forgot-password"
+  to = "/index.html"
+  status = 200
+[[redirects]]
+  from = "/reset-password"
+  to = "/index.html"
+  status = 200
+[[redirects]]
+  from = "/verify"
+  to = "/index.html"
+  status = 200
+[[redirects]]
+  from = "/dashboard"
+  to = "/index.html"
+  status = 200
+[[redirects]]
+  from = "/resumes"
+  to = "/index.html"
+  status = 200
+[[redirects]]
+  from = "/resume-intelligence"
+  to = "/index.html"
+  status = 200
+[[redirects]]
+  from = "/jd-matcher"
+  to = "/index.html"
+  status = 200
+[[redirects]]
+  from = "/skill-gap"
+  to = "/index.html"
+  status = 200
+[[redirects]]
+  from = "/learning-roadmap"
+  to = "/index.html"
+  status = 200
+[[redirects]]
+  from = "/mock-interview"
+  to = "/index.html"
+  status = 200
+[[redirects]]
+  from = "/placement-tracker"
+  to = "/index.html"
+  status = 200
+[[redirects]]
+  from = "/career-report"
+  to = "/index.html"
+  status = 200
+[[redirects]]
+  from = "/profile"
+  to = "/index.html"
+  status = 200
+[[redirects]]
+  from = "/notifications"
+  to = "/index.html"
+  status = 200
+[[redirects]]
+  from = "/coordinator/*"
+  to = "/index.html"
+  status = 200
+[[redirects]]
+  from = "/mentor/*"
+  to = "/index.html"
+  status = 200
+[[redirects]]
+  from = "/admin/*"
+  to = "/index.html"
+  status = 200
