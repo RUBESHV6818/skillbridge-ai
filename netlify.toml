@@ -1,5 +1,5 @@
 [build]
-  command = "npm ci --prefix skillbridge-backend && npm ci --prefix skillbridge-frontend && npm run build --prefix skillbridge-frontend"
+  command = "npm ci --prefix skillbridge-backend && npm ci --prefix skillbridge-frontend && npm ci --prefix skillbridge-ai && npm run build --prefix skillbridge-frontend"
   publish = "skillbridge-frontend/dist"
 
 [build.environment]
