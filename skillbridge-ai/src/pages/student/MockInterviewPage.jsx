@@ -42,13 +42,11 @@ import { useAuth } from '../../context/AuthContext';
 
 const QUESTION_COUNTS_BY_TRACK = {
   aptitude: [10, 15],
-  coding: [2, 3],
   technical: [3, 5],
   hr: [3, 5],
 };
 const DEFAULT_QUESTION_COUNT_BY_TRACK = {
   aptitude: 10,
-  coding: 2,
   technical: 3,
   hr: 3,
 };
@@ -451,7 +449,6 @@ export const MockInterviewPage = () => {
                     setCurrentAnswer('');
                   }}>
                     <MenuItem value="aptitude">Aptitude · Multiple choice</MenuItem>
-                    <MenuItem value="coding">Coding · Problem solving</MenuItem>
                     <MenuItem value="technical">Technical Interview · Resume based</MenuItem>
                     <MenuItem value="hr">HR Interview · Behavioral</MenuItem>
                   </TextField>

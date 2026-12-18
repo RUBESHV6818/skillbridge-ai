@@ -3,34 +3,18 @@ const mongoose = require('mongoose');
 const Resume = require('../models/Resume');
 const { createNotification } = require('../services/notificationService');
 const { generateQuestions, generateFollowUp, evaluateAnswers } = require('../services/aiInterviewService');
-const { runSampleCases } = require('../services/codeExecutionService');
 const { getAIConfig } = require('../services/aiProvider');
-
-exports.runCodeSamples = async (req, res, next) => {
-  try {
-    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid interview session ID.' });
-    const session = await InterviewSession.findOne({ _id: req.params.id, user: req.user._id }).select('config questions');
-    if (!session) return res.status(404).json({ message: 'Interview session not found.' });
-    if (session.config.track !== 'coding') return res.status(400).json({ message: 'Sample execution is available only for coding interviews.' });
-    const question = session.questions.find((item) => item.id === req.body?.questionId);
-    if (!question) return res.status(404).json({ message: 'Coding question not found in this interview.' });
-    const language = session.config.codeLanguage || 'JavaScript';
-    if (!['Java', 'Python'].includes(language)) return res.status(400).json({ message: 'JavaScript samples run in your browser. Select Java or Python to use the server-side sample runner.' });
-    const result = await runSampleCases({ language, code: req.body?.code, sampleTestCases: question.sampleTestCases });
-    res.json(result);
-  } catch (error) {
-    if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
-    next(error);
-  }
-};
 
 exports.startSession = async (req, res, next) => {
   try {
     const role = typeof req.body?.role === 'string' ? req.body.role.trim().slice(0, 100) : '';
     if (!role) return res.status(400).json({ message: 'Choose a target role before starting your interview.' });
-    const validTracks = ['aptitude', 'coding', 'technical', 'hr'];
+    if (req.body.track === 'coding') {
+      return res.status(503).json({ message: 'Coding interviews are temporarily unavailable while the code runner is not configured.' });
+    }
+    const validTracks = ['aptitude', 'technical', 'hr'];
     const track = validTracks.includes(req.body.track) ? req.body.track : 'technical';
-    const allowedQuestionCounts = { aptitude: [10, 15], coding: [2, 3], technical: [3, 5], hr: [3, 5] };
+    const allowedQuestionCounts = { aptitude: [10, 15], technical: [3, 5], hr: [3, 5] };
     const requested = allowedQuestionCounts[track].includes(Number(req.body.numQuestions))
       ? Number(req.body.numQuestions)
       : allowedQuestionCounts[track][0];
@@ -39,9 +23,8 @@ exports.startSession = async (req, res, next) => {
       difficulty: ['Beginner', 'Intermediate', 'Advanced'].includes(req.body.difficulty) ? req.body.difficulty : 'Intermediate',
       track,
       interviewType: track,
-      mode: ['aptitude', 'coding'].includes(track) ? 'written' : (req.body.mode === 'voice' ? 'voice' : 'written'),
+      mode: track === 'aptitude' ? 'written' : (req.body.mode === 'voice' ? 'voice' : 'written'),
       numQuestions: requested,
-      codeLanguage: ['JavaScript', 'Python', 'Java'].includes(req.body.codeLanguage) ? req.body.codeLanguage : 'JavaScript',
     };
     let resume;
     if (track === 'technical' && req.body.resumeId) {

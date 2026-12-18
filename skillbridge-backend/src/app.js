@@ -61,8 +61,6 @@ if (process.env.NODE_ENV === 'production') {
   if (!['smtp', 'resend'].includes(getEmailDeliveryStatus().mode)) {
     throw new Error('Configure Resend (RESEND_API_KEY and EMAIL_FROM) or working SMTP settings before starting in production.');
   }
-  if (!process.env.PISTON_API_URL) throw new Error('PISTON_API_URL must point to the approved code runner in production.');
-
   for (const origin of allowedOrigins) {
     let parsedOrigin;
     try { parsedOrigin = new URL(origin); } catch { throw new Error('CORS_ORIGINS must contain valid origin URLs.'); }
